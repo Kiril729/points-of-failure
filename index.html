@@ -88,6 +88,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .livefig text{font-family:Barlow,sans-serif;font-size:13px;fill:var(--mut)}
 .bar select{background:var(--pan2);color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px;font-size:16px;max-width:100%}
 </style>
+<div class="stage">
 <section class="panelband"><div class="wrap">
   <div class="panel"><svg id="pan" viewBox="0 0 1000 392" role="img" aria-label="Track diagram of the station"></svg></div>
   <div class="bar">
@@ -159,6 +160,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   <section class="card" id="left" aria-live="polite"></section>
   <section class="card" id="right" aria-live="polite"></section>
 </main>
+</div>
 
 <style>
 table.res{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}
@@ -182,6 +184,28 @@ table.res{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}
 .lessons b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:21px;margin-bottom:2px}
 a{color:var(--c)}
 footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding-block:18px 28px}
+/* Desktop: the panel stays in view on the left while briefing, upgrades and results scroll on the right */
+@media (min-width:1280px){
+ body:not(.film){background:radial-gradient(ellipse 70% 900px at 35% 0%,#18252a 0%,var(--bg) 70%) no-repeat var(--bg)}
+ body:not(.film) .top{background:color-mix(in srgb,var(--pan) 85%,transparent)}
+ body:not(.film) .top .wrap,body:not(.film) footer .wrap{max-width:1840px;padding-inline:max(20px,2vw)}
+ body:not(.film) .stage{display:grid;grid-template-columns:minmax(0,1fr) clamp(420px,30vw,540px);gap:24px;max-width:1840px;margin:0 auto;padding-inline:max(20px,2vw);align-items:start}
+ body:not(.film) .stage .wrap{max-width:none;padding:0;margin:0}
+ body:not(.film) .stage>.panelband{position:sticky;top:0;background:none;padding-block:18px 12px}
+ body:not(.film) .stage .panel svg{max-height:max(300px,calc(100vh - 340px))}
+ body:not(.film) .stage .legend{font-size:13.5px;padding-block:4px}
+ body:not(.film) .stage>.main{grid-template-columns:minmax(0,1fr);padding-block:18px 40px}
+ body:not(.film) .stage .card h2{font-size:38px}
+ body:not(.film) .stage .empty{min-height:160px}
+ body:not(.film) #right{scroll-margin-top:18px}
+}
+@media (min-width:1280px) and (max-width:1679px){
+ body:not(.film) .brand span{display:none}
+ body:not(.film) .top .wrap{flex-wrap:nowrap;gap:10px 14px}
+ body:not(.film) .steps{flex-wrap:nowrap}
+ body:not(.film) .steps button{padding:8px 10px;font-size:14px;white-space:nowrap}
+ body:not(.film) .stage .weights{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 </style>
 <footer><div class="wrap" id="foot"></div></footer>
 
@@ -534,7 +558,7 @@ const TX = {
   intro: {
    kick: 'Your role: infrastructure manager',
    h: 'Keep Weichenau Hbf running when its switches fail',
-   p: ['Weichenau Hbf is a fictional mid-sized German station: six platform tracks, fourteen switches and crossovers, and a busy morning peak. On the panel above, trains run in from Westheim and Ostbrück, stop, turn or pass through.',
+   p: ['Weichenau Hbf is a fictional mid-sized German station: six platform tracks, fourteen switches and crossovers, and a busy morning peak. On the panel, trains run in from Westheim and Ostbrück, stop, turn or pass through.',
        'You have a small upgrade budget. You cannot prevent failures, but you can change the layout so that the station absorbs them. A dispatcher (here, an algorithm) then handles each disruption with four tools, ranked by how much they hurt:'],
    w: ['route change', 'platform change (per track moved)', 'delayed train', 'cancelled train (short-turned)'],
    p2: 'The weighted sum of these actions is the operational impact score (OIS). A lower OIS means the station could cope with gentler measures. You will also see total delay, recovery time and the resilience curve: how much of the scheduled traffic still moves, minute by minute.',
@@ -570,7 +594,7 @@ const TX = {
    rows: ['OIS (impact score)', 'Cancelled trains', 'Delayed trains', 'Platform tracks moved', 'Route changes', 'Total delay (min)', 'Recovery time (min)'],
    avgNote: n => 'Averages over ' + n + ' scenarios.', red: 'less operational impact', more: 'more operational impact',
    curve: 'Resilience curve', curveSub: 'Share of scheduled train movements that actually happen (15-minute rolling window). 1.0 means everything runs to plan.',
-   axisX: 'minutes after the failure starts', watch: 'Replay a scenario on the panel above.', empty: 'Pick your upgrades and run the disruption. Results appear here.',
+   axisX: 'minutes after the failure starts', watch: 'Replay a scenario on the panel.', empty: 'Pick your upgrades and run the disruption. Results appear here.',
    best: p => 'Best layout possible with this budget and these settings: ' + p + '% less impact.', bestCalc: (a, b) => 'Checking every affordable layout… ' + a + '/' + b, next: 'Next level', again: 'Change upgrades and try again' },
   l1fb: { worse: 'Worse than doing nothing! This crossover lets eastbound trains into track 3, but they still need E2 to leave, so they get stuck there and block westbound trains. More infrastructure only helps where it adds a way around the failure.',
    good: 'You found the weak spot. The outer crossover gives trains on tracks 1–3 a way out to the east past E2, so the regional trains that turn there are no longer cancelled. Look closely, though: eastbound trains on tracks 4–6 still wait, because the crossover cannot be reached from that side. Their delays are unchanged.',
@@ -583,7 +607,7 @@ const TX = {
   l3fb: { split: 'Your change by failure type', sw: 'switch failures', pc: 'platform closures',
    g3: 'Excellent. Your layout keeps far more routes open across almost every failure.',
    g2: 'Solid. Compare which failure type you protected, and whether the budget could buy more routing alternatives.',
-   g1b: 'A start, but another mix does clearly better here. With more trains there is less slack, so check which failures still hurt most in the scenario list above the panel.',
+   g1b: 'A start, but another mix does clearly better here. With more trains there is less slack, so check which failures still hurt most in the scenario list below the panel.',
    g1: 'A start. Notice that a new platform barely helps when a switch fails, because it adds a place to stop but no new way in or out.' },
   l4res: { h: 'Impact as both failures last longer', dur: 'failure duration (min)',
    right: 'Right. ', wrong: 'Not quite. ',
@@ -634,7 +658,7 @@ const TX = {
   intro: {
    kick: 'Deine Rolle: Infrastrukturbetreiber',
    h: 'Halte Weichenau Hbf am Laufen, wenn Weichen ausfallen',
-   p: ['Weichenau Hbf ist ein fiktiver mittelgroßer Bahnhof: sechs Bahnsteiggleise, vierzehn Weichen und Gleisverbindungen und eine dichte Morgenspitze. Oben im Stellpult fahren Züge aus Westheim und Ostbrück ein, halten, wenden oder fahren durch.',
+   p: ['Weichenau Hbf ist ein fiktiver mittelgroßer Bahnhof: sechs Bahnsteiggleise, vierzehn Weichen und Gleisverbindungen und eine dichte Morgenspitze. Im Stellpult fahren Züge aus Westheim und Ostbrück ein, halten, wenden oder fahren durch.',
        'Du hast ein kleines Umbaubudget. Störungen kannst du nicht verhindern, aber du kannst den Gleisplan so ändern, dass der Bahnhof sie abfedert. Ein Disponent (hier ein Algorithmus) löst jede Störung mit vier Mitteln, geordnet nach Schwere:'],
    w: ['Fahrwegänderung', 'Gleiswechsel (je Gleis Abstand)', 'verspäteter Zug', 'Zugausfall (Wende vorher)'],
    p2: 'Die gewichtete Summe dieser Maßnahmen ist der Operational Impact Score (OIS). Je niedriger der OIS, desto mildere Maßnahmen genügen. Außerdem siehst du Gesamtverspätung, Erholungszeit und die Resilienzkurve: welcher Anteil des Fahrplans Minute für Minute noch fährt.',
@@ -670,7 +694,7 @@ const TX = {
    rows: ['OIS (Auswirkung)', 'Zugausfälle', 'Verspätete Züge', 'Gleiswechsel (Gleise)', 'Fahrwegänderungen', 'Gesamtverspätung (min)', 'Erholungszeit (min)'],
    avgNote: n => 'Mittelwerte über ' + n + ' Szenarien.', red: 'weniger betriebliche Auswirkung', more: 'mehr betriebliche Auswirkung',
    curve: 'Resilienzkurve', curveSub: 'Anteil der planmäßigen Zugbewegungen, die tatsächlich stattfinden (gleitendes 15-Minuten-Fenster). 1,0 heißt: alles nach Plan.',
-   axisX: 'Minuten nach Störungsbeginn', watch: 'Spiele ein Szenario oben im Stellpult ab.', empty: 'Wähle Umbauten und starte die Störung. Das Ergebnis erscheint hier.',
+   axisX: 'Minuten nach Störungsbeginn', watch: 'Spiele ein Szenario im Stellpult ab.', empty: 'Wähle Umbauten und starte die Störung. Das Ergebnis erscheint hier.',
    best: p => 'Bestmöglicher Gleisplan mit diesem Budget und diesen Einstellungen: ' + p + ' % weniger Auswirkung.', bestCalc: (a, b) => 'Prüfe alle bezahlbaren Gleispläne… ' + a + '/' + b, next: 'Nächstes Level', again: 'Umbauten ändern und neu versuchen' },
   l1fb: { worse: 'Schlechter als nichts zu tun! Die Verbindung lässt Züge Richtung Osten auf Gleis 3, aber hinaus müssen sie trotzdem über E2. Sie bleiben dort stehen und blockieren die Gegenrichtung. Mehr Infrastruktur hilft nur dort, wo sie einen Weg um die Störung schafft.',
    good: 'Schwachstelle gefunden. Die äußere Gleisverbindung gibt Zügen auf Gleis 1–3 einen Weg nach Osten an E2 vorbei, sodass die dort wendenden Regionalzüge nicht mehr ausfallen. Aber genau hinsehen: Züge Richtung Osten auf Gleis 4–6 warten weiter, denn von dieser Seite ist die Verbindung nicht erreichbar. Ihre Verspätungen bleiben gleich.',
@@ -683,7 +707,7 @@ const TX = {
   l3fb: { split: 'Deine Änderung nach Störungsart', sw: 'Weichenstörungen', pc: 'Gleissperrungen',
    g3: 'Hervorragend. Dein Gleisplan hält bei fast jeder Störung viel mehr Fahrwege offen.',
    g2: 'Solide. Vergleiche, welche Störungsart du abgesichert hast und ob das Budget mehr Fahrwegalternativen hergibt.',
-   g1b: 'Ein Anfang, aber eine andere Kombination schneidet hier deutlich besser ab. Mit mehr Zügen gibt es weniger Puffer: Prüfe in der Szenarioliste über dem Stellpult, welche Störungen noch am meisten schaden.',
+   g1b: 'Ein Anfang, aber eine andere Kombination schneidet hier deutlich besser ab. Mit mehr Zügen gibt es weniger Puffer: Prüfe in der Szenarioliste unter dem Stellpult, welche Störungen noch am meisten schaden.',
    g1: 'Ein Anfang. Ein neues Gleis hilft kaum, wenn eine Weiche ausfällt: Es schafft einen Halteplatz, aber keinen neuen Weg hinein oder hinaus.' },
   l4res: { h: 'Auswirkung bei längerer Doppelstörung', dur: 'Störungsdauer (min)',
    right: 'Richtig. ', wrong: 'Nicht ganz. ',
@@ -974,6 +998,9 @@ function evalC(ups, lv) { const k = ups.slice().sort().join('+') + '@' + JSON.st
 
 // ---------------- UI helpers ----------------
 const L_ = $('left'), R_ = $('right');
+// Desktop side-by-side layout: after a run, bring the results card into view next to the panel
+const wide = matchMedia('(min-width:1280px)');
+const revealResults = () => { if (!wide.matches || document.body.classList.contains('film')) return; const t = R_.getBoundingClientRect().top; if (t > innerHeight * 0.55 || t < 0) R_.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }); };
 const f1 = x => (Math.round(x * 10) / 10).toLocaleString(S.lang === 'de' ? 'de-DE' : 'en-GB');
 const pct = (a, b) => b ? Math.round(100 * (a - b) / b) : 0;
 function resTable(o, y, n) {
@@ -1082,7 +1109,7 @@ function levelBuild(lv, txL, fbFn) {
    S.best[lv] = Math.max(S.best[lv] || 0, st);
    S.unlocked = Math.max(S.unlocked, lv + 1);
    if (lv === 3) S.l3layout = S.built[3].slice();
-   render(); showResult(lv);
+   render(); showResult(lv); revealResults();
   }, 30);
  };
  if (R[lv] && R[lv].key === rkey(lv)) showResult(lv, true);
@@ -1128,7 +1155,7 @@ function screen2() {
  const tx = T().l2, tr = T().l2res;
  L_.innerHTML = `<div class="kick">${tx.kick}</div><h2>${tx.h}</h2>${tx.p.map(p => `<p>${p}</p>`).join('')}${predUI(tx.opts, S.pred2, 0, S.done2, 'p2')}<div class="row"><button class="go" id="run2" ${S.pred2 == null || S.done2 ? 'disabled' : ''}>${tx.go}</button></div>`;
  L_.querySelectorAll('[data-p2]').forEach(b => b.onclick = () => { S.pred2 = +b.dataset.p2; screen2(); });
- $('run2').onclick = () => { $('run2').textContent = T().running; setTimeout(() => { S.done2 = true; S.unlocked = Math.max(S.unlocked, 3); render(); }, 30); };
+ $('run2').onclick = () => { $('run2').textContent = T().running; setTimeout(() => { S.done2 = true; S.unlocked = Math.max(S.unlocked, 3); render(); revealResults(); }, 30); };
  if (!S.done2) { R_.innerHTML = `<h2>${T().res.title}</h2><div class="empty">${S.lang === 'de' ? 'Gib einen Tipp ab und starte das Experiment.' : 'Make your prediction and run the experiment.'}</div>`; scenarioSelect(null); setView({ L: SIM.buildLayout([]), res: null, disr: [], t: 60, t0: 0, t1: 240, mode: 'l2' }); setPlay(false); return; }
  const data = [15, 30, 45, 60].map(D => {
   const a = evalC([], { peak: 1, hours: 4, instances: SW.flatMap(n => [50, 110].map(t0 => [{ nodes: [n], t0, D }])) });
@@ -1154,7 +1181,7 @@ function screen4() {
   <p class="small">${S.lang === 'de' ? 'Dein Gleisplan: ' : 'Your layout: '}${S.l3layout.length ? S.l3layout.map(id => T().ups[id][0]).join(', ') : '–'}</p>
   ${predUI(tx.opts, S.pred4, 1, S.done4, 'p4')}<div class="row"><button class="go" id="run4" ${S.pred4 == null || S.done4 ? 'disabled' : ''}>${tx.go}</button></div>`;
  L_.querySelectorAll('[data-p4]').forEach(b => b.onclick = () => { S.pred4 = +b.dataset.p4; screen4(); });
- $('run4').onclick = () => { $('run4').textContent = T().running; setTimeout(() => { S.done4 = true; S.unlocked = Math.max(S.unlocked, 5); render(); }, 30); };
+ $('run4').onclick = () => { $('run4').textContent = T().running; setTimeout(() => { S.done4 = true; S.unlocked = Math.max(S.unlocked, 5); render(); revealResults(); }, 30); };
  if (!S.done4) { R_.innerHTML = `<h2>${T().res.title}</h2><div class="empty">${S.lang === 'de' ? 'Gib einen Tipp ab und starte den Test.' : 'Make your prediction and run the test.'}</div>`; scenarioSelect(null); setView({ L: SIM.buildLayout(S.l3layout), res: null, disr: [], t: 60, t0: 0, t1: 240, mode: 'l4' }); setPlay(false); return; }
  const Ds = [15, 30, 45, 60];
  const data = Ds.map(D => { const lv = { peak: 1, hours: 4, instances: PAIRS.map(p => [{ nodes: p, t0: 80, D }]) }; return { D, lv, o: evalC([], lv), y: evalC(S.l3layout, lv) }; });
@@ -1231,7 +1258,7 @@ function screen5() {
   setTimeout(() => {
    const lv = lv5(S.g5), o = evalC([], lv), y = evalC(S.built[5], lv);
    R[5] = { key, o, y, ec: econ(o, y, S.built[5]), ups: S.built[5].slice() };
-   S.unlocked = Math.max(S.unlocked, 6); render();
+   S.unlocked = Math.max(S.unlocked, 6); render(); revealResults();
   }, 30);
  };
  if (!R[5] || R[5].key !== key) {
