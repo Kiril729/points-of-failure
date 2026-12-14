@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Points of Failure</title>
+<meta name="claude:search" content="A bilingual (English/German) serious game about railway station resilience. The player is an infrastructure manager who spends a limited budget on crossovers or a new platform on a track panel with switches and signals, sets route release and penalty weights, then watches switch failures and platform closures play out on an animated interlocking-style track panel and compares delays, cancellations, recovery time and resilience curves against the original layout. Based on a 2026 Transportation Research Part A study on station-area operational resilience.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  serious game, calm and technical, like a control room at night
+   IDEA   the electronic interlocking (ESTW) panel a dispatcher watches: dark screen, grey tracks, red occupancy, yellow routes
+   PICTURE the station track diagram, live: trains move, failed switches blink, your upgrades glow cyan
+   COLOUR night panel #0d1315 ground, track grey, signal yellow #ffd23f accent, occupancy red, upgrade cyan #3ad0e8
+   TYPE   Barlow Condensed (DIN-like signage) for titles and numbers + Barlow for text
+   LAYOUT top bar with level steps; panel full width; below it briefing+shop left, results right; stacked on phones */
+:root{color-scheme:dark;--bg:#0d1315;--pan:#141c1f;--pan2:#1a2428;--line:#2a373c;--trk:#56656b;--ink:#e9eff1;--mut:#9fb0b6;--y:#ffd23f;--r:#ff4d3d;--c:#3ad0e8;--o:#ff8a1f;--g:#7fe0a0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;letter-spacing:-.01em;margin:0;text-wrap:balance}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.num{font-family:"Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,3vw)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--line);background:var(--pan)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding-block:12px}
+.brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-right:auto}
+.brand h1{font-size:clamp(28px,4vw,40px)}
+.brand span{color:var(--mut);font-size:15px}
+.steps{display:flex;gap:4px;flex-wrap:wrap}
+.steps button{background:transparent;border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:44px;font-size:15px;color:var(--mut)}
+.steps button[aria-current=step]{background:var(--y);border-color:var(--y);color:#1a1400;font-weight:600}
+.steps button:disabled{opacity:.4;cursor:default}
+.lang{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.lang button{background:transparent;border:0;padding:8px 12px;min-height:44px;min-width:48px;color:var(--mut);font-weight:600}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.stars{color:var(--y);font-size:15px;white-space:nowrap}
+</style>
+<header class="top"><div class="wrap">
+  <div class="brand"><h1 id="gameTitle">Points of Failure</h1><span data-i="sub">A station resilience game</span></div>
+  <nav class="steps" id="steps" aria-label="Levels"></nav>
+  <span class="stars" id="starTotal"></span>
+  <div class="lang" role="group" aria-label="Language"><button id="lEN" aria-pressed="true">EN</button><button id="lDE" aria-pressed="false">DE</button></div>
+</div></header>
+
+<style>
+.panelband{background:radial-gradient(ellipse at 50% 0%,#18252a 0%,var(--bg) 70%);padding-block:18px 8px}
+.panel{position:relative;background:var(--pan);border:1px solid var(--line);border-radius:12px;box-shadow:inset 0 0 0 6px #10171a;overflow:hidden}
+.panel{overflow-x:auto}
+.panel svg{display:block;width:100%;height:auto}
+@media(max-width:600px){.panel svg{min-width:680px}}
+.panel svg text{font-family:"Barlow Condensed",sans-serif;fill:var(--mut);font-size:15px}
+.blink{animation:bl 1s steps(2,start) infinite}
+@keyframes bl{to{visibility:hidden}}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 4px;font-size:15px;color:var(--mut)}
+.clock{font-family:"Barlow Condensed",sans-serif;font-size:30px;color:var(--y);font-variant-numeric:tabular-nums;line-height:1}
+.bar .ctl{display:flex;align-items:center;gap:8px;flex:1 1 260px}
+.bar input[type=range]{flex:1;accent-color:var(--y);min-height:44px}
+.ibtn{background:var(--pan2);border:1px solid var(--line);border-radius:8px;min-width:44px;min-height:44px;padding:0 12px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.set{margin:4px 0 0;border:1px solid var(--line);border-radius:10px;background:var(--pan)}
+.set summary{cursor:pointer;padding:12px 16px;min-height:44px;font-weight:600}
+.setg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px 28px;padding:4px 16px 16px}
+@media(max-width:760px){.setg{grid-template-columns:minmax(0,1fr)}}
+.lab{color:var(--mut);font-size:14px;margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden;width:max-content;max-width:100%}
+.seg button{background:transparent;border:0;padding:10px 14px;min-height:44px;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--y);color:#1a1400;font-weight:600}
+.wgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(max-width:480px){.wgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wgrid label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.wgrid input{width:100%;font:600 18px "Barlow Condensed",sans-serif;background:var(--pan2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
+.warn{color:var(--o)}
+.live{background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:8px 12px 4px;margin-bottom:4px}
+.livehead{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;font-size:15px}
+.livehead b{font-family:"Barlow Condensed",sans-serif;font-size:19px;font-weight:600}
+#liveV{color:var(--mut);font-variant-numeric:tabular-nums}
+#liveV .num{font-size:19px}
+.livefig{position:relative;height:120px}
+.livefig svg{position:absolute;inset:0;width:100%;height:100%}
+.livefig text{font-family:Barlow,sans-serif;font-size:13px;fill:var(--mut)}
+.bar select{background:var(--pan2);color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px;font-size:16px;max-width:100%}
+</style>
+<section class="panelband"><div class="wrap">
+  <div class="panel"><svg id="pan" viewBox="0 0 1000 392" role="img" aria-label="Track diagram of the station"></svg></div>
+  <div class="bar">
+    <span class="clock num" id="clk">06:00</span>
+    <span id="status"></span>
+    <div class="ctl"><button class="ibtn" id="play" aria-label="Play">▶</button><input type="range" id="tsl" min="0" max="240" value="0" aria-label="Time"><button class="ibtn" id="spd">×4</button></div>
+    <select id="scen" aria-label="Scenario" hidden></select>
+  </div>
+  <div class="live" id="live" hidden>
+   <div class="livehead"><b data-i="liveH">Resilience curve, live</b><span id="liveV"></span></div>
+   <div class="livefig"><svg id="liveC" aria-label="Live resilience curve"></svg></div>
+  </div>
+  <div class="legend bar"><span><i style="background:var(--trk)"></i><span data-i="lgTrack">track</span></span><span><i style="background:var(--y)"></i><span data-i="lgRes">route reserved</span></span><span><i style="background:var(--r)"></i><span data-i="lgOcc">occupied by a train</span></span><span><i style="background:none;width:auto;height:auto;margin-right:6px"><svg width="22" height="14" style="vertical-align:middle"><line x1="3" y1="1" x2="3" y2="10" stroke="#9fb0b6" stroke-width="2"/><line x1="3" y1="10" x2="9" y2="10" stroke="#9fb0b6" stroke-width="2"/><circle cx="14" cy="10" r="4" fill="#ff4d3d"/></svg></i><span data-i="lgSig">signal (red stop, green proceed)</span></span><span id="lgJ"><i style="background:none;border-left:2px solid #dfe7ea;height:14px;width:2px;margin-right:8px"></i><span data-i="lgJoint">section boundary</span></span><span><i style="background:var(--o)"></i><span data-i="lgFail">failed</span></span><span><i style="background:var(--c)"></i><span data-i="lgUp">your upgrade</span></span></div>
+  <div class="legend bar"><span><i style="background:#f3f6f7;height:12px;width:24px;border-radius:6px"></i><span data-i="lgPlan">train as planned</span></span><span><i style="background:#7cc4ff;height:12px;width:24px;border-radius:6px"></i><span data-i="lgRoute">other route, same track</span></span><span><i style="background:#ff8bd1;height:12px;width:24px;border-radius:6px"></i><span data-i="lgPlat">moved to another platform track</span></span><span><i style="background:#c9a7ff;height:12px;width:22px;border-radius:6px"></i><span data-i="lgDel">+n = minutes late</span></span><span><i style="background:var(--r);height:10px;width:10px;border-radius:5px"></i><span data-i="lgHeld">held at home signal</span></span></div>
+  <details class="set" id="set"><summary><span data-i="setH">Dispatcher settings</span> <span class="muted" id="setSum"></span></summary>
+   <div class="setg">
+    <div><div class="lab" data-i="dispH">Dispatcher</div>
+     <div class="seg" role="group"><button id="lk0"></button><button id="lk4"></button></div>
+     <p class="small" id="lkTxt"></p>
+     <div class="lab" data-i="relH" style="margin-top:14px">Route release</div>
+     <div class="seg" role="group"><button id="relR"></button><button id="relS"></button></div>
+     <p class="small" id="relTxt"></p></div>
+    <div><div class="lab" data-i="wH">Penalty weights (per action)</div>
+     <div class="wgrid" id="wgrid"></div>
+     <p class="small" id="wWarn"></p>
+     <button class="ghost" id="wReset" data-i="wReset">Reset to the paper's values</button></div>
+   </div>
+  </details>
+</div></section>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:20px;padding-block:8px 40px}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:12px;padding:clamp(16px,2.4vw,26px)}
+.card h2{font-size:clamp(30px,3.6vw,42px);margin-bottom:10px}
+.card h3{font-size:24px;margin:18px 0 8px}
+.card p{margin:0 0 12px;max-width:68ch}
+.kick{color:var(--y);font-family:"Barlow Condensed",sans-serif;font-size:19px;margin-bottom:4px}
+.muted{color:var(--mut)}
+.small{font-size:14px;color:var(--mut)}
+.go{background:var(--y);color:#1a1400;border:0;border-radius:8px;padding:12px 20px;min-height:48px;font-weight:700;font-size:17px}
+.go:disabled{opacity:.45;cursor:default}
+.ghost{background:transparent;border:1px solid var(--line);border-radius:8px;padding:12px 18px;min-height:48px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.weights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0}
+.weights div{background:var(--pan2);border-radius:8px;padding:8px 10px}
+.weights b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:26px;color:var(--y);line-height:1.1}
+.weights span{font-size:14px;color:var(--mut)}
+@media(max-width:480px){.weights{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.shop{display:grid;gap:8px;margin:10px 0}
+.up{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start;text-align:left;background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;width:100%}
+.up .box{width:22px;height:22px;border:2px solid var(--mut);border-radius:5px;margin-top:2px}
+.up[aria-pressed=true]{border-color:var(--c);background:#10282d}
+.up[aria-pressed=true] .box{background:var(--c);border-color:var(--c)}
+.up:disabled{opacity:.45;cursor:not-allowed}
+.up b{font-weight:600}
+.up small{grid-column:2/4;color:var(--mut);font-size:14px;line-height:1.4}
+.up .cost{font-family:"Barlow Condensed",sans-serif;font-size:20px;color:var(--y);white-space:nowrap}
+.budget{display:flex;align-items:center;gap:10px;font-size:15px}
+.budget .track{flex:1;height:10px;background:var(--pan2);border-radius:5px;overflow:hidden}
+.budget .fill{height:100%;background:var(--c);transition:width .3s}
+.choice{display:grid;gap:8px;margin:10px 0}
+.choice button{text-align:left;background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:48px}
+.choice button[aria-pressed=true]{border-color:var(--y)}
+.choice button.ok{border-color:var(--g);background:#13291d}
+.choice button.no{border-color:var(--r);background:#2a1514}
+</style>
+<main class="wrap main">
+  <section class="card" id="left" aria-live="polite"></section>
+  <section class="card" id="right" aria-live="polite"></section>
+</main>
+
+<style>
+table.res{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}
+.res th,.res td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+.res th:first-child,.res td:first-child{text-align:left}
+.res th{color:var(--mut);font-weight:500}
+.res td{font-family:"Barlow Condensed",sans-serif;font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.res td:first-child{font-family:Barlow,sans-serif;font-size:15px;white-space:normal}
+.better{color:var(--g)}.worse{color:var(--r)}
+.big{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;margin:6px 0 4px}
+.big .num{font-size:clamp(44px,7vw,64px);line-height:1;color:var(--c)}
+.fig{position:relative;height:240px;margin-top:6px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font-family:Barlow,sans-serif;font-size:13px;fill:var(--mut);paint-order:stroke;stroke:var(--pan);stroke-width:4px}
+.bars{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 10px;align-items:center;font-size:15px;margin:10px 0}
+.bars .b{height:16px;border-radius:3px}
+.empty{display:grid;place-items:center;min-height:260px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:10px;padding:20px}
+.note{border-left:3px solid var(--y);padding:4px 0 4px 12px;margin:12px 0}
+.lessons{display:grid;gap:10px;margin:10px 0;padding:0;list-style:none}
+.lessons li{background:var(--pan2);border-radius:10px;padding:12px 14px}
+.lessons b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:21px;margin-bottom:2px}
+a{color:var(--c)}
+footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding-block:18px 28px}
+</style>
+<footer><div class="wrap" id="foot"></div></footer>
+
+<script>
+/*ENGINE*/
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------------- Text ----------------
+const TX = {
+ en: {
+  title: 'Points of Failure', sub: 'A station resilience game',
+  liveH: 'Resilience curve, live', liveThis: 'this layout', liveNote: 'share of scheduled movements that happened in the last 15 min', lgTrack: 'track', lgSig: 'signal: red stop, green proceed', lgRes: 'route reserved', lgOcc: 'occupied by a train', lgJoint: 'detection section boundary', lgFail: 'failed', lgUp: 'your upgrade', lgDel: '+n = minutes late', lgPlan: 'train as planned', lgRoute: 'other route, same track', lgPlat: 'moved to another platform track', lgHeld: 'held at home signal (number = trains waiting)', trSt: { plan: 'as planned', route: 'rerouted', plat: 'platform changed' },
+  setH: 'Dispatcher settings', dispH: 'Dispatcher', relH: 'Route release',
+  look: { 0: 'One train at a time', 4: 'Look ahead 4 trains' },
+  lookTxt: { 0: 'Greedy: each train takes its cheapest option in arrival order and the plan is never revised. Fast, but short-sighted: it may grab a crossover or platform the next trains needed.',
+   4: 'When a train cannot run as planned, its best option on each platform track (and short-turning) is tried, the next 4 trains are dispatched after each, and the choice with the lowest total cost wins. Closer to the paper\'s optimisation, about 3× slower.' }, wH: 'Penalty weights (per action)', wReset: "Reset to the paper's values",
+  rel: { route: 'Complete route', sect: 'Sectional' },
+  relTxt: { route: 'The whole route stays locked until the train has cleared it, then it is released at once. The panel shows the route as one block.',
+   sect: 'Each train detection section (ticks on the panel) is released as soon as the train\'s tail has left it, so the next route can be set earlier.' },
+  wl: ['Route change', 'Platform change', 'Delayed train', 'Cancellation'],
+  wWarn: 'The paper ranks cancellation > delay > platform change > route change. Your weights break that order.',
+  setChanged: 'Settings changed: results were cleared. Run the level again.',
+  sum: (d, r, w) => d + ' · ' + r + ' release · weights ' + w,
+  steps: ['Briefing', '1 · Weak spot', '2 · Which hurts?', '3 · Unknown failure', '4 · Perfect storm', '5 · Invest for growth', 'Debrief'],
+  normal: 'Normal operation, morning peak', trainsIn: n => n + ' trains in the station area',
+  failed: (n, a, b) => n + ' failed ' + a + '–' + b,
+  intro: {
+   kick: 'Your role: infrastructure manager',
+   h: 'Keep Weichenau Hbf running when its switches fail',
+   p: ['Weichenau Hbf is a fictional mid-sized German station: six platform tracks, fourteen switches and crossovers, and a busy morning peak. On the panel above, trains run in from Westheim and Ostbrück, stop, turn or pass through.',
+       'You have a small upgrade budget. You cannot prevent failures, but you can change the layout so that the station absorbs them. A dispatcher (here, an algorithm) then handles each disruption with four tools, ranked by how much they hurt:'],
+   w: ['route change', 'platform change (per track moved)', 'delayed train', 'cancelled train (short-turned)'],
+   p2: 'The weighted sum of these actions is the operational impact score (OIS). A lower OIS means the station could cope with gentler measures. You will also see total delay, recovery time and the resilience curve: how much of the scheduled traffic still moves, minute by minute.',
+   go: 'Start level 1'
+  },
+  shop: 'Upgrade budget', spent: (a, b) => a + ' of ' + b + ' M€ spent', run: 'Run the disruption', running: 'Simulating…',
+  costNote: 'Costs are illustrative units, not real prices.',
+  ups: {
+   WXo: ['West outer crossover', 'A scissors crossover before the west entry switches. Trains can swap main tracks without passing W1 or W2.'],
+   EXo: ['East outer crossover', 'The same at the east end: a bypass for E1 and E2.'],
+   WXi: ['West inner crossover', 'Two new switches and a crossover just before tracks 3 and 4: a second link between the two halves of the west throat.'],
+   EXi: ['East inner crossover', 'The same at the east end, between E7 and E8.'],
+   P7: ['New platform track 7', 'One more platform on the south side, reached through W6 and E6. More room to stand trains, no new routes.']
+  },
+  l1: { kick: 'Level 1 · Morning peak', h: 'One switch, one weak spot',
+   p: ['At 07:20, switch E2 fails for 45 minutes. E2 is where every eastbound train leaves the station: tracks 1 to 6 all funnel through it.',
+       'You have 4 M€. Choose the upgrade you think will protect the station best, then run the disruption. You can try as often as you like; your best result counts.'] },
+  l2: { kick: 'Level 2 · Experiment', h: 'Which failure hurts more?',
+   p: ['No building this time. We will fail every switch, and then every platform, one at a time, in the original layout during the peak. Each runs at two different times and for 15, 30, 45 and 60 minutes.',
+       'Before you run it, make a prediction:'],
+   opts: ['Switch failures hurt more', 'Platform closures hurt more', 'About the same'], go: 'Run the experiment' },
+  l3: { kick: 'Level 3 · The real job', h: 'Plan for a failure you cannot predict',
+   p: ['Infrastructure managers never know which asset will fail next. Your 10 M€ layout is now tested against 40 scenarios: every switch and every platform, failing for 45 minutes at 06:50 or at 07:50.',
+       'Spread the budget for the broadest protection. The score is the average reduction in OIS against the original layout.'] },
+  l4: { kick: 'Level 4 · Stress test', h: 'Two failures at once',
+   p: ['Your level 3 layout now faces eight pairs of simultaneous failures (for example W4 and track 2 together), each lasting 15 to 60 minutes.',
+       'Before you run it: what will your upgrades do as the failures get longer?'],
+   opts: ['Absorb them: the impact stays flat', 'Slow the escalation, but the impact still climbs', 'Make no difference'], go: 'Run the stress test',
+   need: 'Finish level 3 first, so you have a layout to test.' },
+  l3g: {
+   gNote: 'More trains means less slack between them. Both layouts run the same timetable, planned on the original layout, so the comparison stays fair.' },
+  res: { title: 'Results', old: 'Original', you: 'Yours', chg: 'Change',
+   rows: ['OIS (impact score)', 'Cancelled trains', 'Delayed trains', 'Platform tracks moved', 'Route changes', 'Total delay (min)', 'Recovery time (min)'],
+   avgNote: n => 'Averages over ' + n + ' scenarios.', red: 'less operational impact', more: 'more operational impact',
+   curve: 'Resilience curve', curveSub: 'Share of scheduled train movements that actually happen (15-minute rolling window). 1.0 means everything runs to plan.',
+   axisX: 'minutes after the failure starts', watch: 'Replay a scenario on the panel above.', empty: 'Pick your upgrades and run the disruption. Results appear here.',
+   best: p => 'Best layout possible with this budget and these settings: ' + p + '% less impact.', bestCalc: (a, b) => 'Checking every affordable layout… ' + a + '/' + b, next: 'Next level', again: 'Change upgrades and try again' },
+  l1fb: { worse: 'Worse than doing nothing! This crossover lets eastbound trains into track 3, but they still need E2 to leave, so they get stuck there and block westbound trains. More infrastructure only helps where it adds a way around the failure.',
+   good: 'You found the weak spot. The outer crossover gives trains on tracks 1–3 a way out to the east past E2, so the regional trains that turn there are no longer cancelled. Look closely, though: eastbound trains on tracks 4–6 still wait, because the crossover cannot be reached from that side. Their delays are unchanged.',
+   mid: 'Some help, but E2 is still the only way out to the east. Which upgrade adds a path that avoids E2?',
+   bad: 'Barely any change. This upgrade adds capacity, but not where the failure is. Look at the panel: which switch could let eastbound trains reach the line without E2?' },
+  l2res: { h: 'Average impact by failure type', sw: 'switch failure', pc: 'platform closure',
+   right: 'Right. ', wrong: 'Not quite. ',
+   ex: 'A switch failure removes several routes at once: it can cut access between tracks and force trains into one narrow sequence. A platform closure removes one place to stop, but the routes around it stay intact, so trains simply use a neighbouring track.',
+   paper: 'The study found the same pattern at a real German station: switch failures produced 30–50% higher impact scores than platform closures. In this small model station the gap is larger, because it has only 14 switches (the real one has 52), so each switch matters more.' },
+  l3fb: { split: 'Your change by failure type', sw: 'switch failures', pc: 'platform closures',
+   g3: 'Excellent. Your layout keeps far more routes open across almost every failure.',
+   g2: 'Solid. Compare which failure type you protected, and whether the budget could buy more routing alternatives.',
+   g1b: 'A start, but another mix does clearly better here. With more trains there is less slack, so check which failures still hurt most in the scenario list above the panel.',
+   g1: 'A start. Notice that a new platform barely helps when a switch fails, because it adds a place to stop but no new way in or out.' },
+  l4res: { h: 'Impact as both failures last longer', dur: 'failure duration (min)',
+   right: 'Right. ', wrong: 'Not quite. ',
+   ex: 'Your layout keeps the impact lower at every duration, but it still climbs steeply. With two assets out, the remaining routes are shared by everyone, queues build and the low-impact options run out.',
+   paper: 'This matches the study: under multiple failures the upgraded layout still cut cancellations and delays by 25–35%, but its benefit shifted from absorbing the disruption to moderating its escalation.' },
+  l5: { kick: 'Level 5 · Investment case', h: 'Is it worth the money, and will it still be enough?',
+   p: ['The paper\'s authors name two next steps: put a price on resilience, and test whether upgraded stations can carry future demand. This level does both.',
+       'Pick a traffic forecast for the morning peak and a set of upgrades (up to 15 M€). The planner first fits as many requested train paths as possible into your layout, then the 40 failures of level 3 hit it. Every saved delay minute, avoided cancellation and extra train path is valued in euros over 30 years.',
+       'You don\'t have to spend the whole budget: the score is the net present value (NPV), so a cheap layout that pays back beats an expensive one that doesn\'t.'],
+   growth: 'Traffic forecast (extra peak trains)', today: 'today', econ: 'Economic assumptions', econNote: 'Illustrative values, not from the paper. Change them to test how robust your decision is.',
+   e: { cMin: 'Delay cost per train-minute (€)', cCan: 'Cost per cancellation (€)', cPlat: 'Cost per platform track moved (€)', fSw: 'Failures per switch per year', fPl: 'Closures per platform track per year', vPath: 'Value of one extra train path per day (€)', days: 'Working days per year', yrs: 'Appraisal period (years)', rate: 'Discount rate (%)', maint: 'Maintenance (% of investment per year)' },
+   run: 'Run the appraisal' },
+  l5res: { npv: 'net present value over the appraisal period', cap: 'Capacity', req: 'Train paths requested (06:00–10:00)', acc: 'Paths that fit', rej: 'Paths rejected',
+   money: 'Money per year', dis: 'Disruption cost', capB: 'Value of extra paths', mt: 'Maintenance', net: 'Net benefit per year', inv: 'Investment', bcr: 'Benefit-cost ratio', pay: 'Payback (years)', never: 'never',
+   old: 'Original', you: 'Yours',
+   curve: 'Your layout\'s NPV under each forecast', curveSub: 'Same upgrades and assumptions, different traffic growth.', calc: (a, b) => 'Calculating… ' + a + '/' + b,
+   best: v => 'Best NPV possible for this forecast with up to 15 M€: ' + v + '.',
+   fb3: 'Close to the best possible investment for this forecast.', fb2: 'It pays back, but another combination would earn clearly more. Which upgrade adds paths or saves the most delay per euro?', fb1: 'A positive NPV, but a thin one.', fb0: 'This investment does not pay back under these assumptions. Is the problem the price, or that it adds neither paths nor resilience?',
+   note: 'Disruption cost per year = Σ over failure scenarios (frequency × [delay minutes × cost + cancellations × cost + tracks moved × cost]). Capacity value = extra paths that fit × value × working days. NPV = annuity factor × net benefit per year − investment.' },
+  deb: { kick: 'Debrief', h: 'What the station taught you', stars: (a, b) => a + ' of ' + b + ' stars',
+   l: [['Resilience is a property of the layout', 'Two layouts with the same platforms can react very differently to a failure. Extra crossovers and switches enlarge the feasible operating space: the set of routes, platforms and sequences still available when something breaks.'],
+       ['Switches are the critical assets', 'A failed switch removes many movement options at once, a closed platform only one. Critical switches deserve priority in maintenance, renewal and fast repair.'],
+       ['Small, targeted upgrades pay off', 'In the study, adding 3 signals, 2 switches and 1 track segment cut the impact score by about 25%, delays by 30–40% and recovery time by 23–31% for switch failures.'],
+       ['Judge upgrades under disruption', 'Capacity on a normal day says little about recovery. Appraise projects with disruption-based indicators: impact, delay, recovery time and how stable the recovery is.'],
+       ['Price resilience and plan for growth', 'The paper\'s next steps: value upgrades in money and test them against future demand. Crossovers mostly pay through avoided delays; extra platforms pay once traffic grows. The best choice depends on the forecast.']],
+   simp: 'What this game simplifies', simpT: 'The study uses a mixed-integer linear program (solved with CPLEX) on a real 8-platform station with 125 routes and over 250 train movements. This game uses a simple dispatcher (one train at a time, or looking 4 trains ahead) on a 6-platform toy station, with the same default penalty weights (0.25, 2, 15, 120), the same two route-release options and the same metrics. Numbers here show the mechanisms, not the study\'s results.',
+   again: 'Play again' },
+  foot: 'Based on: Haque, M. T., Eisold, J., Bešinović, N. (2026). A quantitative framework for assessing rail station operational resilience under infrastructural modifications. Transportation Research Part A 211, 105085.',
+  foot2: 'Station, timetable, costs and the dispatching algorithm in this game are simplified illustrations.'
+ },
+ de: {
+  title: 'Weichenstellung', sub: 'Ein Spiel zur Resilienz von Bahnhöfen',
+  liveH: 'Resilienzkurve, live', liveThis: 'dieser Gleisplan', liveNote: 'Anteil der planmäßigen Zugbewegungen in den letzten 15 min', lgTrack: 'Gleis', lgSig: 'Signal: rot Halt, grün Fahrt', lgRes: 'Fahrstraße eingestellt', lgOcc: 'vom Zug belegt', lgJoint: 'Grenze Gleisfreimeldeabschnitt', lgFail: 'gestört', lgUp: 'dein Umbau', lgDel: '+n = Minuten Verspätung', lgPlan: 'Zug nach Plan', lgRoute: 'anderer Fahrweg, gleiches Gleis', lgPlat: 'auf anderes Gleis verlegt', lgHeld: 'hält am Einfahrsignal (Zahl = wartende Züge)', trSt: { plan: 'nach Plan', route: 'umgeleitet', plat: 'Gleiswechsel' },
+  setH: 'Einstellungen Disposition', dispH: 'Disponent', relH: 'Fahrstraßenauflösung',
+  look: { 0: 'Ein Zug nach dem anderen', 4: '4 Züge vorausschauen' },
+  lookTxt: { 0: 'Gierig: Jeder Zug nimmt in Ankunftsreihenfolge seine günstigste Option, der Plan wird nie revidiert. Schnell, aber kurzsichtig: Er belegt womöglich eine Verbindung oder ein Gleis, das die nächsten Züge gebraucht hätten.',
+   4: 'Kann ein Zug nicht nach Plan fahren, wird seine beste Option auf jedem Bahnsteiggleis (und die Wende vorher) ausprobiert, danach werden jeweils die nächsten 4 Züge disponiert; die Wahl mit den geringsten Gesamtkosten gewinnt. Näher an der Optimierung der Studie, etwa 3× langsamer.' }, wH: 'Gewichte (je Maßnahme)', wReset: 'Werte der Studie wiederherstellen',
+  rel: { route: 'Gesamte Fahrstraße', sect: 'Teilfahrstraßen' },
+  relTxt: { route: 'Die ganze Fahrstraße bleibt verschlossen, bis der Zug sie geräumt hat, und wird dann auf einmal aufgelöst. Das Stellpult zeigt sie als einen Block.',
+   sect: 'Jeder Gleisfreimeldeabschnitt (Striche im Stellpult) wird aufgelöst, sobald das Zugende ihn verlassen hat. Die nächste Fahrstraße kann früher eingestellt werden.' },
+  wl: ['Fahrwegänderung', 'Gleiswechsel', 'Verspäteter Zug', 'Zugausfall'],
+  wWarn: 'Die Studie ordnet Ausfall > Verspätung > Gleiswechsel > Fahrwegänderung. Deine Gewichte verletzen diese Reihenfolge.',
+  setChanged: 'Einstellungen geändert: Ergebnisse wurden gelöscht. Starte das Level neu.',
+  sum: (d, r, w) => d + ' · ' + r + ' · Gewichte ' + w,
+  steps: ['Einweisung', '1 · Schwachstelle', '2 · Was wiegt schwerer?', '3 · Unbekannte Störung', '4 · Doppelstörung', '5 · Investieren für Wachstum', 'Auswertung'],
+  normal: 'Regelbetrieb, Morgenspitze', trainsIn: n => n + ' Züge im Bahnhofsbereich',
+  failed: (n, a, b) => n + ' gestört ' + a + '–' + b,
+  intro: {
+   kick: 'Deine Rolle: Infrastrukturbetreiber',
+   h: 'Halte Weichenau Hbf am Laufen, wenn Weichen ausfallen',
+   p: ['Weichenau Hbf ist ein fiktiver mittelgroßer Bahnhof: sechs Bahnsteiggleise, vierzehn Weichen und Gleisverbindungen und eine dichte Morgenspitze. Oben im Stellpult fahren Züge aus Westheim und Ostbrück ein, halten, wenden oder fahren durch.',
+       'Du hast ein kleines Umbaubudget. Störungen kannst du nicht verhindern, aber du kannst den Gleisplan so ändern, dass der Bahnhof sie abfedert. Ein Disponent (hier ein Algorithmus) löst jede Störung mit vier Mitteln, geordnet nach Schwere:'],
+   w: ['Fahrwegänderung', 'Gleiswechsel (je Gleis Abstand)', 'verspäteter Zug', 'Zugausfall (Wende vorher)'],
+   p2: 'Die gewichtete Summe dieser Maßnahmen ist der Operational Impact Score (OIS). Je niedriger der OIS, desto mildere Maßnahmen genügen. Außerdem siehst du Gesamtverspätung, Erholungszeit und die Resilienzkurve: welcher Anteil des Fahrplans Minute für Minute noch fährt.',
+   go: 'Level 1 starten'
+  },
+  shop: 'Umbaubudget', spent: (a, b) => a + ' von ' + b + ' Mio. € verplant', run: 'Störung simulieren', running: 'Simuliere…',
+  costNote: 'Kosten sind Spieleinheiten, keine echten Preise.',
+  ups: {
+   WXo: ['Gleisverbindung West, außen', 'Eine doppelte Gleisverbindung vor den Einfahrweichen West. Züge wechseln das Streckengleis, ohne W1 oder W2 zu befahren.'],
+   EXo: ['Gleisverbindung Ost, außen', 'Dasselbe am Ostkopf: eine Umfahrung für E1 und E2.'],
+   WXi: ['Gleisverbindung West, innen', 'Zwei neue Weichen und eine Verbindung direkt vor Gleis 3 und 4: ein zweiter Weg zwischen beiden Hälften des Westkopfs.'],
+   EXi: ['Gleisverbindung Ost, innen', 'Dasselbe am Ostkopf, zwischen E7 und E8.'],
+   P7: ['Neues Bahnsteiggleis 7', 'Ein weiteres Gleis im Süden, erreichbar über W6 und E6. Mehr Platz für Züge, aber keine neuen Fahrwege.']
+  },
+  l1: { kick: 'Level 1 · Morgenspitze', h: 'Eine Weiche, eine Schwachstelle',
+   p: ['Um 07:20 fällt Weiche E2 für 45 Minuten aus. Über E2 verlässt jeder Zug Richtung Osten den Bahnhof: alle Gleise 1 bis 6 laufen dort zusammen.',
+       'Du hast 4 Mio. €. Wähle den Umbau, der den Bahnhof deiner Meinung nach am besten schützt, und starte die Störung. Du kannst beliebig oft probieren; dein bestes Ergebnis zählt.'] },
+  l2: { kick: 'Level 2 · Experiment', h: 'Was wiegt schwerer?',
+   p: ['Diesmal wird nicht gebaut. Im ursprünglichen Gleisplan fällt in der Spitzenstunde jede Weiche einzeln aus, danach jedes Bahnsteiggleis. Jede Störung läuft zu zwei Zeitpunkten und für 15, 30, 45 und 60 Minuten.',
+       'Gib vorher einen Tipp ab:'],
+   opts: ['Weichenstörungen wiegen schwerer', 'Gleissperrungen wiegen schwerer', 'Etwa gleich'], go: 'Experiment starten' },
+  l3: { kick: 'Level 3 · Der Ernstfall', h: 'Plane für eine Störung, die niemand vorhersagt',
+   p: ['Kein Infrastrukturbetreiber weiß, welche Anlage als Nächstes ausfällt. Dein Umbau für 10 Mio. € wird jetzt in 40 Szenarien getestet: jede Weiche und jedes Gleis fällt 45 Minuten lang aus, um 06:50 oder um 07:50.',
+       'Verteile das Budget für den breitesten Schutz. Gewertet wird die durchschnittliche Senkung des OIS gegenüber dem ursprünglichen Gleisplan.'] },
+  l4: { kick: 'Level 4 · Belastungstest', h: 'Zwei Störungen gleichzeitig',
+   p: ['Dein Gleisplan aus Level 3 trifft nun auf acht Paare gleichzeitiger Störungen (zum Beispiel W4 und Gleis 2 zusammen), jeweils 15 bis 60 Minuten lang.',
+       'Vorher die Frage: Was bewirken deine Umbauten, wenn die Störungen länger dauern?'],
+   opts: ['Sie fangen alles ab: die Auswirkung bleibt flach', 'Sie bremsen die Eskalation, aber die Auswirkung steigt weiter', 'Sie ändern nichts'], go: 'Belastungstest starten',
+   need: 'Schließe zuerst Level 3 ab, damit es einen Gleisplan zum Testen gibt.' },
+  l3g: {
+   gNote: 'Mehr Züge heißt weniger Puffer zwischen ihnen. Beide Gleispläne fahren denselben Fahrplan, geplant auf dem ursprünglichen Gleisplan, damit der Vergleich fair bleibt.' },
+  res: { title: 'Ergebnis', old: 'Bestand', you: 'Dein Plan', chg: 'Änderung',
+   rows: ['OIS (Auswirkung)', 'Zugausfälle', 'Verspätete Züge', 'Gleiswechsel (Gleise)', 'Fahrwegänderungen', 'Gesamtverspätung (min)', 'Erholungszeit (min)'],
+   avgNote: n => 'Mittelwerte über ' + n + ' Szenarien.', red: 'weniger betriebliche Auswirkung', more: 'mehr betriebliche Auswirkung',
+   curve: 'Resilienzkurve', curveSub: 'Anteil der planmäßigen Zugbewegungen, die tatsächlich stattfinden (gleitendes 15-Minuten-Fenster). 1,0 heißt: alles nach Plan.',
+   axisX: 'Minuten nach Störungsbeginn', watch: 'Spiele ein Szenario oben im Stellpult ab.', empty: 'Wähle Umbauten und starte die Störung. Das Ergebnis erscheint hier.',
+   best: p => 'Bestmöglicher Gleisplan mit diesem Budget und diesen Einstellungen: ' + p + ' % weniger Auswirkung.', bestCalc: (a, b) => 'Prüfe alle bezahlbaren Gleispläne… ' + a + '/' + b, next: 'Nächstes Level', again: 'Umbauten ändern und neu versuchen' },
+  l1fb: { worse: 'Schlechter als nichts zu tun! Die Verbindung lässt Züge Richtung Osten auf Gleis 3, aber hinaus müssen sie trotzdem über E2. Sie bleiben dort stehen und blockieren die Gegenrichtung. Mehr Infrastruktur hilft nur dort, wo sie einen Weg um die Störung schafft.',
+   good: 'Schwachstelle gefunden. Die äußere Gleisverbindung gibt Zügen auf Gleis 1–3 einen Weg nach Osten an E2 vorbei, sodass die dort wendenden Regionalzüge nicht mehr ausfallen. Aber genau hinsehen: Züge Richtung Osten auf Gleis 4–6 warten weiter, denn von dieser Seite ist die Verbindung nicht erreichbar. Ihre Verspätungen bleiben gleich.',
+   mid: 'Hilft etwas, aber E2 bleibt der einzige Weg nach Osten. Welcher Umbau schafft einen Fahrweg an E2 vorbei?',
+   bad: 'Kaum eine Änderung. Dieser Umbau schafft Kapazität, aber nicht dort, wo die Störung liegt. Schau ins Stellpult: Welche Weiche könnte Züge ohne E2 auf die Strecke bringen?' },
+  l2res: { h: 'Mittlere Auswirkung nach Störungsart', sw: 'Weichenstörung', pc: 'Gleissperrung',
+   right: 'Richtig. ', wrong: 'Nicht ganz. ',
+   ex: 'Eine Weichenstörung nimmt mehrere Fahrwege auf einmal weg: Sie trennt Gleise voneinander und zwingt Züge in eine enge Reihenfolge. Eine Gleissperrung nimmt nur einen Halteplatz weg, die Fahrwege drumherum bleiben, also weichen Züge auf ein Nachbargleis aus.',
+   paper: 'Die Studie fand dasselbe Muster an einem echten deutschen Bahnhof: Weichenstörungen führten zu 30–50 % höheren Werten als Gleissperrungen. In diesem kleinen Modellbahnhof ist der Abstand größer, weil er nur 14 Weichen hat (der echte 52), sodass jede einzelne mehr Gewicht hat.' },
+  l3fb: { split: 'Deine Änderung nach Störungsart', sw: 'Weichenstörungen', pc: 'Gleissperrungen',
+   g3: 'Hervorragend. Dein Gleisplan hält bei fast jeder Störung viel mehr Fahrwege offen.',
+   g2: 'Solide. Vergleiche, welche Störungsart du abgesichert hast und ob das Budget mehr Fahrwegalternativen hergibt.',
+   g1b: 'Ein Anfang, aber eine andere Kombination schneidet hier deutlich besser ab. Mit mehr Zügen gibt es weniger Puffer: Prüfe in der Szenarioliste über dem Stellpult, welche Störungen noch am meisten schaden.',
+   g1: 'Ein Anfang. Ein neues Gleis hilft kaum, wenn eine Weiche ausfällt: Es schafft einen Halteplatz, aber keinen neuen Weg hinein oder hinaus.' },
+  l4res: { h: 'Auswirkung bei längerer Doppelstörung', dur: 'Störungsdauer (min)',
+   right: 'Richtig. ', wrong: 'Nicht ganz. ',
+   ex: 'Dein Gleisplan senkt die Auswirkung bei jeder Dauer, aber sie steigt trotzdem steil. Fehlen zwei Anlagen, teilen sich alle die verbleibenden Fahrwege, Warteschlangen wachsen und die milden Maßnahmen gehen aus.',
+   paper: 'Das deckt sich mit der Studie: Bei Mehrfachstörungen senkte der umgebaute Bahnhof Ausfälle und Verspätungen noch um 25–35 %, aber sein Nutzen verschob sich vom Abfangen der Störung zum Bremsen ihrer Eskalation.' },
+  l5: { kick: 'Level 5 · Wirtschaftlichkeit', h: 'Lohnt sich das Geld, und reicht es auch in Zukunft?',
+   p: ['Die Autoren nennen zwei nächste Schritte: Resilienz mit einem Preis versehen und prüfen, ob umgebaute Bahnhöfe künftige Nachfrage tragen. Dieses Level macht beides.',
+       'Wähle eine Verkehrsprognose für die Morgenspitze und Umbauten (bis 15 Mio. €). Der Planer bringt zuerst so viele gewünschte Trassen wie möglich in deinem Gleisplan unter, danach treffen ihn die 40 Störungen aus Level 3. Jede gesparte Verspätungsminute, jeder vermiedene Ausfall und jede zusätzliche Trasse wird über 30 Jahre in Euro bewertet.',
+       'Du musst das Budget nicht ausschöpfen: Gewertet wird der Kapitalwert (NPV). Ein günstiger Plan, der sich trägt, schlägt einen teuren, der es nicht tut.'],
+   growth: 'Verkehrsprognose (zusätzliche Züge in der Spitze)', today: 'heute', econ: 'Wirtschaftliche Annahmen', econNote: 'Beispielwerte, nicht aus der Studie. Ändere sie, um zu prüfen, wie robust deine Entscheidung ist.',
+   e: { cMin: 'Kosten je Zugverspätungsminute (€)', cCan: 'Kosten je Zugausfall (€)', cPlat: 'Kosten je Gleis Gleiswechsel (€)', fSw: 'Störungen je Weiche und Jahr', fPl: 'Sperrungen je Bahnsteiggleis und Jahr', vPath: 'Wert einer zusätzlichen Trasse pro Tag (€)', days: 'Werktage pro Jahr', yrs: 'Betrachtungszeitraum (Jahre)', rate: 'Diskontsatz (%)', maint: 'Instandhaltung (% der Investition pro Jahr)' },
+   run: 'Bewertung starten' },
+  l5res: { npv: 'Kapitalwert über den Betrachtungszeitraum', cap: 'Kapazität', req: 'Gewünschte Trassen (06:00–10:00)', acc: 'Untergebrachte Trassen', rej: 'Abgelehnte Trassen',
+   money: 'Geld pro Jahr', dis: 'Störungskosten', capB: 'Wert zusätzlicher Trassen', mt: 'Instandhaltung', net: 'Nettonutzen pro Jahr', inv: 'Investition', bcr: 'Nutzen-Kosten-Verhältnis', pay: 'Amortisation (Jahre)', never: 'nie',
+   old: 'Bestand', you: 'Dein Plan',
+   curve: 'Kapitalwert deines Plans je Prognose', curveSub: 'Gleiche Umbauten und Annahmen, anderes Verkehrswachstum.', calc: (a, b) => 'Berechne… ' + a + '/' + b,
+   best: v => 'Bestmöglicher Kapitalwert für diese Prognose mit bis zu 15 Mio. €: ' + v + '.',
+   fb3: 'Nah an der bestmöglichen Investition für diese Prognose.', fb2: 'Rechnet sich, aber eine andere Kombination brächte deutlich mehr. Welcher Umbau schafft je Euro die meisten Trassen oder spart die meiste Verspätung?', fb1: 'Ein positiver Kapitalwert, aber ein knapper.', fb0: 'Diese Investition rechnet sich unter diesen Annahmen nicht. Liegt es am Preis oder daran, dass sie weder Trassen noch Resilienz bringt?',
+   note: 'Störungskosten pro Jahr = Σ über Störungsszenarien (Häufigkeit × [Verspätungsminuten × Kosten + Ausfälle × Kosten + Gleiswechsel × Kosten]). Kapazitätswert = zusätzliche Trassen × Wert × Werktage. Kapitalwert = Rentenbarwertfaktor × Nettonutzen pro Jahr − Investition.' },
+  deb: { kick: 'Auswertung', h: 'Was der Bahnhof dir gezeigt hat', stars: (a, b) => a + ' von ' + b + ' Sternen',
+   l: [['Resilienz steckt im Gleisplan', 'Zwei Gleispläne mit gleich vielen Bahnsteigen reagieren sehr unterschiedlich auf eine Störung. Zusätzliche Verbindungen und Weichen vergrößern den nutzbaren Betriebsraum: die Fahrwege, Gleise und Reihenfolgen, die noch verfügbar sind, wenn etwas ausfällt.'],
+       ['Weichen sind die kritischen Anlagen', 'Eine gestörte Weiche nimmt viele Fahrmöglichkeiten auf einmal weg, ein gesperrtes Gleis nur eine. Kritische Weichen verdienen Vorrang bei Instandhaltung, Erneuerung und schneller Entstörung.'],
+       ['Kleine, gezielte Umbauten lohnen sich', 'In der Studie senkten 3 zusätzliche Signale, 2 Weichen und 1 Gleisabschnitt den OIS bei Weichenstörungen um etwa 25 %, die Verspätungen um 30–40 % und die Erholungszeit um 23–31 %.'],
+       ['Umbauten unter Störung bewerten', 'Kapazität im Regelbetrieb sagt wenig über die Erholung aus. Projekte sollten mit störungsbezogenen Kennzahlen bewertet werden: Auswirkung, Verspätung, Erholungszeit und Stabilität der Erholung.'],
+       ['Resilienz bepreisen und Wachstum einplanen', 'Die nächsten Schritte der Studie: Umbauten in Geld bewerten und gegen künftige Nachfrage testen. Gleisverbindungen rechnen sich vor allem über vermiedene Verspätungen, zusätzliche Gleise erst bei wachsendem Verkehr. Die beste Wahl hängt von der Prognose ab.']],
+   simp: 'Was das Spiel vereinfacht', simpT: 'Die Studie nutzt ein gemischt-ganzzahliges lineares Programm (gelöst mit CPLEX) für einen echten Bahnhof mit 8 Bahnsteiggleisen, 125 Fahrstraßen und über 250 Zugbewegungen. Dieses Spiel nutzt einen einfachen Disponenten (Zug für Zug oder 4 Züge vorausschauend) für einen Modellbahnhof mit 6 Gleisen, mit denselben Standardgewichten (0,25; 2; 15; 120), denselben zwei Arten der Fahrstraßenauflösung und denselben Kennzahlen. Die Zahlen hier zeigen die Mechanismen, nicht die Ergebnisse der Studie.',
+   again: 'Noch einmal spielen' },
+  foot: 'Grundlage: Haque, M. T., Eisold, J., Bešinović, N. (2026). A quantitative framework for assessing rail station operational resilience under infrastructural modifications. Transportation Research Part A 211, 105085.',
+  foot2: 'Bahnhof, Fahrplan, Kosten und Disponenten-Algorithmus sind in diesem Spiel vereinfachte Darstellungen.'
+ }
+};
+
+// ---------------- Levels ----------------
+const SW = ['W1', 'W2', 'WX', 'W3', 'W4', 'W5', 'W6', 'E1', 'E2', 'EX', 'E3', 'E4', 'E5', 'E6'], PL = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
+const PAIRS = [['W4', 'P2'], ['E3', 'P5'], ['W3', 'E4'], ['WX', 'P4'], ['E5', 'W6'], ['EX', 'P1'], ['W2', 'E3'], ['E1', 'P6']];
+const LV = {
+ 1: { budget: 4, peak: 1, hours: 4, instances: [[{ nodes: ['E2'], t0: 80, D: 45 }]] },
+ 3: { budget: 10, peak: 1, hours: 4, instances: SW.concat(PL).flatMap(n => [50, 110].map(t0 => [{ nodes: [n], t0, D: 45 }])) },
+};
+const MAXSTARS = 11;
+LV[5] = { budget: 15, peak: 1, hours: 4, planOwn: 1, growth: 0.3, instances: LV[3].instances };
+const DEFE = { cMin: 150, cCan: 10000, cPlat: 300, fSw: 3, fPl: 1, vPath: 1500, days: 250, yrs: 30, rate: 3, maint: 2 };
+
+// ---------------- State ----------------
+const DEFW = { route: 0.25, plat: 2, delay: 15, cancel: 120 };
+let S = { cfg: { rel: 'route', look: 0, w: Object.assign({}, DEFW) }, lang: 'en', step: 0, unlocked: 0, built: { 1: [], 3: [], 5: [] }, best: {}, pred2: null, pred4: null, done2: false, done4: false, g3: 0, g5: 0.3, econ: Object.assign({}, DEFE) };
+let R = {}; // results per level (not persisted; recomputed)
+const T = () => TX[S.lang];
+
+// ---------------- Panel ----------------
+const svg = $('pan');
+let view = { L: SIM.buildLayout([]), res: null, disr: [], ghost: [], t: 0, t0: 0, t1: 240 };
+const PX0 = SIM.PX0, PX1 = SIM.PX1;
+function pos(L, n, other) {
+ const a = L.nodes[n];
+ if (a.k === 'plat') { const o = L.nodes[other]; return [o && o.s === 'E' ? PX1 : PX0, a.y]; }
+ return [a.x, a.y];
+}
+const hhmm = t => { const m = Math.round(360 + t); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+// Section states from the dispatcher's reservations: every node is one train detection section.
+// A section is reserved (yellow) from route setting until the train's head enters, occupied (red) until it is released.
+// Complete-route release: the whole route stays locked until the train has cleared it; sectional: each section is freed behind the tail.
+function sectionsAt(t) {
+ const st = {}; if (!view.res) return st;
+ const sect = S.cfg.rel === 'sect', TAU = SIM.TAU, EPS = SIM.EPS;
+ const mark = (n, s, id) => { if (!st[n] || s === 'occ') st[n] = { s, id }; };
+ for (const r of view.res) {
+  if (r.cancel) continue;
+  const inS = r.inR.slice(0, -1), m = inS.length;
+  inS.forEach((n, i) => {
+   const enter = r.dh + TAU * i / m, rel = sect ? r.dh + TAU * (i + 1) / m + EPS : r.dh + TAU + EPS;
+   if (t >= r.dh && t < rel) mark(n, sect ? (t < enter ? 'res' : 'occ') : 'occ', r.tr.id);
+  });
+  if (t >= r.dh && t < r.dp + EPS) mark(r.p, t < r.ap ? 'res' : 'occ', r.tr.id);
+  const outS = r.outR.slice(0, -1).reverse(), k = outS.length;
+  outS.forEach((n, j) => {
+   const enter = r.dp + TAU * j / k, rel = sect ? r.dp + TAU * (j + 1) / k + EPS : r.dp + TAU + EPS;
+   if (t >= r.dp && t < rel) mark(n, sect ? (t < enter ? 'res' : 'occ') : 'occ', r.tr.id);
+  });
+ }
+ return st;
+}
+function downAt(t) { const d = new Set(); for (const x of view.disr) if (t >= x.t0 && t < x.t0 + x.D) x.nodes.forEach(n => d.add(n)); return d; }
+function lerp(A, B, k) { return [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k]; }
+// head position: section i is passed between t = start + TAU*i/m and start + TAU*(i+1)/m
+function headPos(L, route, f, inbound) {
+ const side = L.nodes[route[0]].s, p = route[route.length - 1];
+ const pts = route.slice(0, -1).map(n => pos(L, n));
+ pts.push([side === 'W' ? PX0 : PX1, L.nodes[p].y], [500, L.nodes[p].y]);
+ const seq = inbound ? pts : pts.slice().reverse();
+ if (!inbound) seq[seq.length - 1] = [side === 'W' ? 0 : 1000, L.nodes[route[0]].y];
+ const m = seq.length - 2; // sections: m segments then the platform half
+ if (inbound) { const x = f * m; const i = Math.min(m - 1, Math.floor(x)); return i < m - 1 ? lerp(seq[i], seq[i + 1], x - i) : (x - i < .5 ? lerp(seq[i], seq[i + 1], (x - i) * 2) : lerp(seq[i + 1], seq[i + 2], (x - i - .5) * 2)); }
+ const x = f * (m + 1); const i = Math.min(m, Math.floor(x)); return lerp(seq[i], seq[i + 1], x - i);
+}
+const COL = { occ: '#ff4d3d', res: '#ffd23f' };
+function drawPanel() {
+ const L = view.L, t = view.t, sec = sectionsAt(t), dn = downAt(t), tx = T(), sect = S.cfg.rel === 'sect';
+ const baseN = BASEN;
+ const colOf = (n, up) => dn.has(n) ? '#ff8a1f' : sec[n] ? COL[sec[n].s] : up ? 'var(--c)' : '#56656b';
+ let h = '<defs><pattern id="hz" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="8" fill="#ff8a1f"/></pattern></defs>';
+ h += '<rect width="1000" height="392" fill="#141c1f"/>';
+ h += '<g fill="#223035">';
+ for (const y of [75, 185, 295]) h += `<rect x="${PX0 + 8}" y="${y - 9}" width="${PX1 - PX0 - 16}" height="18" rx="3"/>`;
+ if (L.nodes.P7) h += `<rect x="${PX0 + 8}" y="${343 - 8}" width="${PX1 - PX0 - 16}" height="14" rx="3" fill="#163036"/>`;
+ h += '</g>';
+ for (const id of view.ghost) {
+  const u = SIM.UPGRADES.find(x => x.id === id); if (!u || !u.edges.length) continue;
+  const GL = SIM.buildLayout([id]);
+  for (const [a, b] of u.edges) { const A = pos(GL, a, b), B = pos(GL, b, a); h += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#3ad0e8" stroke-opacity=".35" stroke-width="4" stroke-dasharray="6 6"/>`; }
+ }
+ // line stubs belong to the line sections
+ for (const n of ['WLw', 'WLe', 'ELw', 'ELe']) { const a = L.nodes[n], x0 = a.s === 'W' ? 0 : 1000; h += `<line x1="${x0}" y1="${a.y}" x2="${a.x}" y2="${a.y}" stroke="${colOf(n)}" stroke-width="5"/>`; }
+ // every edge is split at its middle: each half belongs to the detection section of its end node
+ let joints = '';
+ for (const [a, b] of L.edges) {
+  const A = pos(L, a, b), B = pos(L, b, a), M = lerp(A, B, .5), up = UPEDGE.has(a + '|' + b);
+  h += `<line x1="${A[0]}" y1="${A[1]}" x2="${M[0]}" y2="${M[1]}" stroke="${colOf(a, up)}" stroke-width="5"/>`;
+  h += `<line x1="${M[0]}" y1="${M[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${colOf(b, up)}" stroke-width="5"/>`;
+  if (sect) { const d = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = -(B[1] - A[1]) / d * 7, ny = (B[0] - A[0]) / d * 7; joints += `<line x1="${M[0] - nx}" y1="${M[1] - ny}" x2="${M[0] + nx}" y2="${M[1] + ny}" stroke="#dfe7ea" stroke-width="2"/>`; }
+ }
+ if (sect) for (const n of ['WLw', 'WLe', 'ELw', 'ELe']) { const a = L.nodes[n]; joints += `<line x1="${a.x}" y1="${a.y - 7}" x2="${a.x}" y2="${a.y + 7}" stroke="#dfe7ea" stroke-width="2"/>`; }
+ // platform tracks (one section each)
+ for (const p of L.plats) {
+  const y = L.nodes[p].y, col = dn.has(p) ? 'url(#hz)' : sec[p] ? COL[sec[p].s] : (p in baseN ? '#6d7d83' : 'var(--c)');
+  h += `<line x1="${PX0}" y1="${y}" x2="${PX1}" y2="${y}" stroke="${col}" stroke-width="7"/>`;
+  h += `<text x="${PX0 + 30}" y="${y - 8}">${p.slice(1)}</text>`;
+  if (dn.has(p)) h += `<text x="500" y="${y - 10}" text-anchor="middle" style="fill:#ff8a1f" class="blink">✕</text>`;
+ }
+ h += joints;
+ h += signalsSvg(L, t);
+ for (const n in L.nodes) {
+  const a = L.nodes[n]; if (a.k === 'plat' || a.k === 'line') continue;
+  const bad = dn.has(n), up = !(n in baseN);
+  h += `<circle cx="${a.x}" cy="${a.y}" r="${bad ? 9 : 5}" fill="${bad ? '#ff8a1f' : up ? '#3ad0e8' : '#8a9ba1'}" ${bad ? 'class="blink"' : ''}/>`;
+  const above = a.y <= 185 && !(a.k === 'xo');
+  h += `<text x="${a.x}" y="${a.k === 'xo' ? a.y + 4 : above ? a.y - 12 : a.y + 24}" text-anchor="${a.k === 'xo' ? (a.s === 'W' ? 'end' : 'start') : 'middle'}" dx="${a.k === 'xo' ? (a.s === 'W' ? -10 : 10) : 0}" style="${bad ? 'fill:#ff8a1f;font-weight:700' : up ? 'fill:#3ad0e8' : ''}">${n}</text>`;
+ }
+ h += `<text x="8" y="124">Westheim</text><text x="992" y="124" text-anchor="end">Ostbrück</text>`;
+ h += `<text x="8" y="242" style="font-size:13px">${S.lang === 'de' ? '→ Richtung Osten' : '→ eastbound'}</text><text x="992" y="242" text-anchor="end" style="font-size:13px">${S.lang === 'de' ? 'Richtung Westen ←' : 'westbound ←'}</text>`;
+ h += `<text x="500" y="22" text-anchor="middle" style="font-size:17px;fill:#c8d4d8">Weichenau Hbf</text>`;
+ // trains
+ let inSt = 0; const queue = {};
+ if (view.res) for (const r of view.res) {
+  if (r.cancel) continue;
+  const tr = r.tr, TAU = SIM.TAU;
+  let p = null;
+  if (t >= tr.ah && t < r.dh) { (queue[r.inR[0]] = queue[r.inR[0]] || []).push(r); continue; }
+  if (t >= r.dh && t < r.ap) p = headPos(L, r.inR, (t - r.dh) / TAU, true);
+  else if (t >= r.ap && t < r.dp) p = [500, L.nodes[r.p].y];
+  else if (t >= r.dp && t < r.dp + TAU) p = headPos(L, r.outR, (t - r.dp) / TAU, false);
+  if (!p) continue;
+  inSt++;
+  h += trainG(p, r, false, 0);
+ }
+ // trains held at the home signal wait on the open line, one behind the other: show the first and a count
+ for (const ln in queue) { const q = queue[ln].sort((a, b) => a.dh - b.dh), a = L.nodes[ln]; inSt += q.length; h += trainG([a.s === 'W' ? 25 : 975, a.y], q[0], true, q.length); }
+ svg.setAttribute('viewBox', '0 0 1000 ' + (L.nodes.P7 ? 392 : 352));
+ svg.innerHTML = h;
+ $('clk').textContent = hhmm(t);
+ const st = view.disr.map(d => tx.failed(d.nodes.map(n => n[0] === 'P' ? (S.lang === 'de' ? 'Gleis ' : 'Track ') + n.slice(1) : (S.lang === 'de' ? 'Weiche ' : 'Switch ') + n).join(' + '), hhmm(d.t0), hhmm(d.t0 + d.D))).join(' · ');
+ $('status').textContent = (st || tx.normal) + ' · ' + tx.trainsIn(inSt);
+ drawLive();
+}
+// Signals: home signals A (west, eastbound entry) and F (east, westbound entry); exit signals N (eastbound) and P (westbound)
+// at both ends of every platform track. Drawn on the right-hand side in the direction of travel; green only while a
+// train's route is set and its head has not yet passed the signal, otherwise red (stop).
+function signalsSvg(L, t) {
+ const TAU = SIM.TAU, res = (view.res || []).filter(r => !r.cancel);
+ const go = (test) => res.some(test);
+ const sig = (x, y, dir, side, green, name) => {
+  // dir: +1 eastbound, -1 westbound; side: +1 below track, -1 above
+  const my = y + side * 13, foot = y + side * 5;
+  return `<g><title>${name}</title><line x1="${x}" y1="${foot}" x2="${x}" y2="${my}" stroke="#9fb0b6" stroke-width="2"/>` +
+   `<line x1="${x}" y1="${my}" x2="${x + dir * 8}" y2="${my}" stroke="#9fb0b6" stroke-width="2"/>` +
+   `<circle cx="${x + dir * 13}" cy="${my}" r="5.5" fill="${green ? '#3ee07a' : '#ff4d3d'}" stroke="#0d1315" stroke-width="1.5"/></g>`;
+ };
+ let h = '';
+ const sec = r => TAU / (r.inR.length - 1);
+ const A = L.nodes.WLe, F = L.nodes.ELw;
+ h += sig(A.x + 6, A.y, 1, 1, go(r => r.inR[0] === 'WLe' && t >= r.dh && t < r.dh + sec(r)), (S.lang === 'de' ? 'Einfahrsignal ' : 'Home signal ') + 'A');
+ h += sig(F.x - 6, F.y, -1, -1, go(r => r.inR[0] === 'ELw' && t >= r.dh && t < r.dh + sec(r)), (S.lang === 'de' ? 'Einfahrsignal ' : 'Home signal ') + 'F');
+ h += `<text x="${A.x + 26}" y="${A.y + 18}" style="font-size:13px">A</text><text x="${F.x - 26}" y="${F.y - 9}" text-anchor="end" style="font-size:13px">F</text>`;
+ for (const p of L.plats) {
+  const y = L.nodes[p].y, n = p.slice(1), out = r => TAU / (r.outR.length - 1);
+  const ex = go(r => r.p === p && r.tr.to === 'E' && t >= r.dp && t < r.dp + out(r));
+  const wx = go(r => r.p === p && r.tr.to === 'W' && t >= r.dp && t < r.dp + out(r));
+  h += sig(PX1 - 22, y, 1, 1, ex, (S.lang === 'de' ? 'Ausfahrsignal ' : 'Exit signal ') + 'N' + n);
+  h += sig(PX0 + 22, y, -1, -1, wx, (S.lang === 'de' ? 'Ausfahrsignal ' : 'Exit signal ') + 'P' + n);
+ }
+ return h;
+}
+// Train colour = how it runs compared with the plan: white as planned, blue on another route (same track), pink on another platform track.
+const TRC = { plan: '#f3f6f7', route: '#7cc4ff', plat: '#ff8bd1' };
+function trainStatus(r) { return r.p !== r.tr.p0 ? 'plat' : (r.devIn || r.devOut) ? 'route' : 'plan'; }
+function trainG(p, r, held, n) {
+ const late = r.delay >= 1, st = trainStatus(r), d = Math.round(r.delay);
+ let g = `<g transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)})">`;
+ g += `<rect x="-23" y="-9" width="46" height="18" rx="9" fill="${TRC[st]}" stroke="#0d1315" stroke-width="2.5"/>`;
+ g += `<text x="0" y="4.5" text-anchor="middle" style="fill:#0d1315;font-size:13px;font-weight:700">${esc(r.tr.type)}</text>`;
+ const sd = p[0] > 500 ? -1 : 1, bw = d >= 10 ? 34 : 27; // badges point towards the middle of the panel so they never leave it
+ if (late) g += `<rect x="${sd > 0 ? 8 : -8 - bw}" y="-26" width="${bw}" height="16" rx="8" fill="#c9a7ff" stroke="#0d1315" stroke-width="1.5"/><text x="${sd * (8 + bw / 2)}" y="-13.5" text-anchor="middle" style="fill:#0d1315;font-size:12px;font-weight:700">+${d}</text>`;
+ if (held) g += `<circle cx="${-sd * 10}" cy="-17" r="${n > 1 ? 9 : 5}" fill="var(--r)" stroke="#0d1315" stroke-width="1.5"/>${n > 1 ? `<text x="${-sd * 10}" y="-12.5" text-anchor="middle" style="fill:#fff;font-size:13px;font-weight:700">${n}</text>` : ''}`;
+ const stTxt = T().trSt[st];
+ g += `<title>${esc(r.tr.name)} · ${stTxt}${late ? ' · +' + d + ' min' : ''}</title></g>`;
+ return g;
+}
+const BASEN = SIM.buildLayout([]).nodes;
+const UPEDGE = new Set(SIM.UPGRADES.flatMap(u => u.edges.flatMap(([a, b]) => [a + '|' + b, b + '|' + a])));
+
+// replay controls
+let playing = false, speed = 4, lastTs = 0;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function setView(v) { if (!('cmp' in v)) v.cmp = null; Object.assign(view, v); view.cy = view.res ? curveOf(view.res) : null; view.co = view.cmp ? curveOf(view.cmp) : null; const sl = $('tsl'); sl.min = view.t0; sl.max = view.t1; sl.value = view.t; drawPanel(); }
+function loop(ts) {
+ if (playing) {
+  const dt = lastTs ? (ts - lastTs) / 1000 : 0;
+  view.t += dt * speed;
+  if (view.t > view.t1) view.t = view.t0;
+  $('tsl').value = view.t; drawPanel();
+ }
+ lastTs = ts; requestAnimationFrame(loop);
+}
+function setPlay(on) { playing = on; $('play').textContent = on ? '❚❚' : '▶'; $('play').setAttribute('aria-label', on ? 'Pause' : 'Play'); }
+$('play').onclick = () => setPlay(!playing);
+$('tsl').oninput = e => { view.t = +e.target.value; drawPanel(); };
+$('spd').onclick = () => { speed = speed === 4 ? 10 : speed === 10 ? 1 : 4; $('spd').textContent = '×' + speed; };
+requestAnimationFrame(loop);
+
+// C(k): actual / scheduled train movements (arrivals and departures at platforms) in the 15 minutes up to k, per minute of the view
+function curveOf(res) {
+ const W = 15, out = [];
+ for (let k = Math.floor(view.t0); k <= Math.ceil(view.t1); k++) {
+  let a = 0, sc = 0;
+  for (const r of res) {
+   if (r.apS > k - W && r.apS <= k) sc++;
+   if (r.dpS > k - W && r.dpS <= k) sc++;
+   if (!r.cancel) { if (r.ap > k - W && r.ap <= k) a++; if (r.dp > k - W && r.dp <= k) a++; }
+  }
+  out.push([k, sc ? a / sc : 1]);
+ }
+ return out;
+}
+function drawLive() {
+ const box = $('live'), s = $('liveC');
+ if (!view.cy) { box.hidden = true; return; }
+ box.hidden = false;
+ const W = s.clientWidth, H = s.clientHeight; if (W < 60) return;
+ const tx = T(), m = { l: 30, r: 10, t: 8, b: 22 }, t0 = view.t0, t1 = view.t1, t = view.t;
+ const xs = k => m.l + (W - m.l - m.r) * (k - t0) / Math.max(1, t1 - t0), ys = v => m.t + (H - m.t - m.b) * (1 - Math.min(v, 1.25) / 1.25);
+ let h = '';
+ for (const d of view.disr) { const a = Math.max(t0, d.t0), b = Math.min(t1, d.t0 + d.D); if (b > a) h += `<rect x="${xs(a)}" y="${m.t}" width="${xs(b) - xs(a)}" height="${H - m.t - m.b}" fill="#ff8a1f" fill-opacity=".12"/>`; }
+ for (const v of [0, 1]) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${ys(v)}" y2="${ys(v)}" stroke="#2a373c"/><text x="${m.l - 6}" y="${ys(v) + 4}" text-anchor="end">${v ? '1.0' : '0'}</text>`;
+ const stepT = (t1 - t0) > 150 || W < 520 ? 60 : 30;
+ for (let k = Math.ceil(t0 / stepT) * stepT; k <= t1; k += stepT) h += `<text x="${xs(k)}" y="${H - 5}" text-anchor="middle">${hhmm(k)}</text>`;
+ const pl = (c, col, w, upTo) => { const pts = c.filter(([k]) => k <= upTo); if (pts.length < 2) return ''; return `<polyline fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" points="${pts.map(([k, v]) => xs(k).toFixed(1) + ',' + ys(v).toFixed(1)).join(' ')}"/>`; };
+ // both lines grow with the clock, so the outcome is not given away before the replay gets there
+ if (view.co) h += pl(view.co, '#8a9ba1', 2.5, t);
+ h += pl(view.cy, 'var(--c)', 3, t);
+ const at = c => { const i = Math.max(0, Math.min(c.length - 1, Math.floor(t - c[0][0]))); return c[i][1]; };
+ const vy = at(view.cy);
+ h += `<line x1="${xs(t)}" x2="${xs(t)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--y)" stroke-width="1.5"/><circle cx="${xs(t)}" cy="${ys(vy)}" r="4.5" fill="var(--c)" stroke="#0d1315" stroke-width="1.5"/>`;
+ if (view.co) h += `<circle cx="${xs(t)}" cy="${ys(at(view.co))}" r="4" fill="#8a9ba1" stroke="#0d1315" stroke-width="1.5"/>`;
+ s.innerHTML = h;
+ const f2 = v => v.toFixed(2).replace('.', S.lang === 'de' ? ',' : '.');
+ const sw = c => `<i style="display:inline-block;width:14px;height:3px;background:${c};vertical-align:middle;margin-right:5px"></i>`;
+ $('liveV').innerHTML = (view.co ? `<span>${sw('var(--c)')}${tx.res.you} <span class="num" style="color:var(--c)">${f2(vy)}</span></span> · <span>${sw('#8a9ba1')}${tx.res.old} <span class="num">${f2(at(view.co))}</span></span>` : `<span>${sw('var(--c)')}${tx.liveThis} <span class="num" style="color:var(--c)">${f2(vy)}</span></span>`) + ` · <span class="small">${tx.liveNote}</span>`;
+}
+const liveRO = new ResizeObserver(() => drawLive()); liveRO.observe($('liveC'));
+function replay(L, run, disr, cmp) {
+ const t0 = Math.min(...disr.map(d => d.t0));
+ setView({ L, res: run, cmp: cmp || null, disr, t0: Math.max(0, t0 - 15), t1: Math.min(240, t0 + Math.max(...disr.map(d => d.D)) + 75), t: Math.max(0, t0 - 5) });
+ if (!reduce) setPlay(true);
+}
+function scenarioSelect(list, onPick) {
+ const s = $('scen');
+ if (!list) { s.hidden = true; return; }
+ s.hidden = false;
+ s.innerHTML = list.map((x, i) => `<option value="${i}">${esc(x)}</option>`).join('');
+ s.onchange = () => onPick(+s.value);
+}
+const disrName = d => d.map(x => x.nodes.map(n => n[0] === 'P' ? (S.lang === 'de' ? 'Gleis ' : 'Track ') + n.slice(1) : n).join(' + ') + ' · ' + hhmm(x.t0) + ' · ' + x.D + ' min').join('');
+
+// ---------------- Evaluation cache ----------------
+const cache = {};
+const opts = () => ({ rel: S.cfg.rel, w: S.cfg.w, look: S.cfg.look });
+function evalC(ups, lv) { const k = ups.slice().sort().join('+') + '@' + JSON.stringify(lv.instances) + lv.peak + '/' + (lv.growth || 0) + '/' + (lv.planOwn || 0) + JSON.stringify(S.cfg); return cache[k] || (cache[k] = SIM.evaluate(ups, lv, opts())); }
+
+// ---------------- UI helpers ----------------
+const L_ = $('left'), R_ = $('right');
+const f1 = x => (Math.round(x * 10) / 10).toLocaleString(S.lang === 'de' ? 'de-DE' : 'en-GB');
+const pct = (a, b) => b ? Math.round(100 * (a - b) / b) : 0;
+function resTable(o, y, n) {
+ const tx = T().res, keys = ['OIS', 'nC', 'nD', 'sumP', 'nR', 'totD', 'rec'];
+ return `<div class="scroll"><table class="res"><thead><tr><th></th><th>${tx.old}</th><th>${tx.you}</th><th>${tx.chg}</th></tr></thead><tbody>` +
+  keys.map((k, i) => { const c = pct(y[k], o[k]); const cl = i >= 3 && i <= 4 ? '' : c < 0 ? 'better' : c > 0 ? 'worse' : ''; return `<tr><td>${tx.rows[i]}</td><td>${f1(o[k])}</td><td>${f1(y[k])}</td><td class="${cl}">${o[k] || y[k] ? (c > 0 ? '+' : '') + c + '%' : '–'}</td></tr>`; }).join('') +
+  `</tbody></table></div>` + (n > 1 ? `<p class="small">${tx.avgNote(n)}</p>` : '');
+}
+function curveFig(id, a, b) {
+ const tx = T().res;
+ return `<h3>${tx.curve}</h3><p class="small">${tx.curveSub}</p><div class="fig" id="${id}"><svg></svg></div><p class="small" style="display:flex;gap:16px;flex-wrap:wrap"><span><i style="display:inline-block;width:18px;height:3px;background:#8a9ba1;vertical-align:middle;margin-right:6px"></i>${tx.old}</span><span><i style="display:inline-block;width:18px;height:3px;background:var(--c);vertical-align:middle;margin-right:6px"></i>${tx.you}</span></p>`;
+}
+const figs = {};
+function drawCurve(id, a, b, D) {
+ const box = $(id); if (!box) return; const s = box.querySelector('svg');
+ const draw = () => {
+  const W = s.clientWidth, H = s.clientHeight, m = { l: 34, r: 10, t: 10, b: 34 };
+  if (W < 80 || H < 80) return;
+  const sm = c => c.map((v, i) => { let t = 0, k = 0; for (let j = Math.max(0, i - 4); j <= Math.min(c.length - 1, i + 4); j++) { t += c[j]; k++; } return t / k; });
+  a = sm(a); b = sm(b);
+  const n = a.length, xs = i => m.l + (W - m.l - m.r) * i / (n - 1), ys = v => m.t + (H - m.t - m.b) * (1 - Math.min(v, 1.3) / 1.3);
+  const line = (c, col, w) => `<polyline fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" points="${c.map((v, i) => xs(i).toFixed(1) + ',' + ys(v).toFixed(1)).join(' ')}"/>`;
+  let h = `<rect x="${xs(20)}" y="${m.t}" width="${xs(20 + D) - xs(20)}" height="${H - m.t - m.b}" fill="#ff8a1f" fill-opacity=".1"/>`;
+  for (const v of [0, .5, 1]) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${ys(v)}" y2="${ys(v)}" stroke="#2a373c"/><text x="${m.l - 6}" y="${ys(v) + 4}" text-anchor="end">${v.toFixed(1)}</text>`;
+  const step = W < 520 ? 60 : 30;
+  for (let k = 0; k <= n - 21; k += step) h += `<text x="${xs(k + 20)}" y="${H - 14}" text-anchor="middle">${k}</text>`;
+  h += `<text x="${W - m.r}" y="${H - 1}" text-anchor="end">${T().res.axisX}</text>`;
+  h += line(a, '#8a9ba1', 2.5) + line(b, 'var(--c)', 3);
+  s.innerHTML = h;
+ };
+ if (figs[id]) figs[id].disconnect();
+ figs[id] = new ResizeObserver(draw); figs[id].observe(s);
+}
+function totalStars() { return (S.best[1] || 0) + (S.best[3] || 0) + (S.best[5] || 0) + (S.pred2 === 0 && S.done2 ? 1 : 0) + (S.pred4 === 1 && S.done4 ? 1 : 0); }
+
+// ---------------- Shop ----------------
+function shop(lv, onChange) {
+ const tx = T(), b = LV[lv].budget, sel = S.built[lv], spent = sel.reduce((s, id) => s + SIM.UPGRADES.find(u => u.id === id).cost, 0);
+ return `<h3>${tx.shop}</h3><div class="budget"><div class="track"><div class="fill" style="width:${100 * spent / b}%"></div></div><span class="num" style="font-size:18px">${tx.spent(spent, b)}</span></div>
+ <div class="shop">${SIM.UPGRADES.map(u => { const on = sel.includes(u.id), dis = !on && spent + u.cost > b; return `<button class="up" data-up="${u.id}" aria-pressed="${on}" ${dis ? 'disabled' : ''}><span class="box"></span><b>${tx.ups[u.id][0]}</b><span class="cost">${u.cost} M€</span><small>${tx.ups[u.id][1]}</small></button>`; }).join('')}</div><p class="small">${tx.costNote}</p>`;
+}
+function bindShop(lv, rerender) {
+ L_.querySelectorAll('[data-up]').forEach(btn => {
+  btn.onclick = () => { const id = btn.dataset.up, a = S.built[lv]; const i = a.indexOf(id); if (i >= 0) a.splice(i, 1); else a.push(id); rerender(); };
+  btn.onmouseenter = btn.onfocus = () => { view.ghost = [btn.dataset.up]; drawPanel(); };
+  btn.onmouseleave = btn.onblur = () => { view.ghost = []; drawPanel(); };
+ });
+}
+
+// ---------------- Screens ----------------
+function render() {
+ const tx = T();
+ document.documentElement.lang = S.lang;
+ $('gameTitle').textContent = tx.title; document.title = tx.title;
+ document.querySelectorAll('[data-i]').forEach(e => e.textContent = tx[e.dataset.i]);
+ $('lEN').setAttribute('aria-pressed', S.lang === 'en'); $('lDE').setAttribute('aria-pressed', S.lang === 'de');
+ $('steps').innerHTML = tx.steps.map((s, i) => `<button data-s="${i}" ${i === S.step ? 'aria-current="step"' : ''} ${i > S.unlocked ? 'disabled' : ''}>${s}</button>`).join('');
+ $('steps').querySelectorAll('button').forEach(b => b.onclick = () => go(+b.dataset.s));
+ $('starTotal').textContent = '★ ' + totalStars() + '/' + MAXSTARS;
+ $('foot').innerHTML = `<p style="margin:0 0 6px">${tx.foot} <a href="https://doi.org/10.1016/j.tra.2026.105085">doi.org/10.1016/j.tra.2026.105085</a></p><p style="margin:0">${tx.foot2}</p>`;
+ renderSettings();
+ try { [screen0, screen1, screen2, screen3, screen4, screen5, screen6][S.step](); }
+ catch (e) { console.error(e); if (S.step !== 0) { S.step = 0; view.mode = ''; render(); } }
+}
+function go(i) { S.step = i; S.unlocked = Math.max(S.unlocked, i); view.ghost = []; render(); window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); }
+
+function screen0() {
+ const tx = T().intro, W = S.cfg.w;
+ L_.innerHTML = `<div class="kick">${tx.kick}</div><h2>${tx.h}</h2>${tx.p.map(p => `<p>${p}</p>`).join('')}
+ <div class="weights">${[W.route, W.plat, W.delay, W.cancel].map((v, i) => `<div><b>${String(v).replace('.', S.lang === 'de' ? ',' : '.')}</b><span>${tx.w[i]}</span></div>`).join('')}</div>
+ <p>${tx.p2}</p><div class="row"><button class="go" id="start">${tx.go}</button></div>`;
+ $('start').onclick = () => go(1);
+ const lv = { peak: 1, hours: 4, instances: [[]] }, L = SIM.buildLayout([]);
+ const run = SIM.simulate(L, SIM.timetable(lv), [], opts());
+ R_.innerHTML = `<div class="kick">${S.lang === 'de' ? 'Stellpult' : 'The panel'}</div><h2>${S.lang === 'de' ? 'So liest du den Gleisplan' : 'How to read the track plan'}</h2>
+ <p>${S.lang === 'de' ? 'Graue Linien sind Gleise, Punkte sind Weichen (W… im Westkopf, E… im Ostkopf). Die waagrechten Gleise 1–6 in der Mitte sind die Bahnsteiggleise. Weiße Kapseln sind Züge. Züge können eine Weichenverbindung nur in der Richtung befahren, die ihre Lage erlaubt: Aus Westen kommende Züge erreichen ohne Umbau nur die Gleise 4–6, aus Osten kommende nur 1–3.' : 'Grey lines are tracks, dots are switches (W… at the west end, E… at the east end). The horizontal tracks 1–6 in the middle are the platform tracks. White capsules are trains. A crossover can only be used in the direction its geometry allows: without upgrades, trains from the west can only reach tracks 4–6, trains from the east only 1–3.'}</p>
+ <p>${S.lang === 'de' ? 'Signale stehen rechts vom Gleis in Fahrtrichtung: Einfahrsignale A (West) und F (Ost), Ausfahrsignale N (Richtung Osten) und P (Richtung Westen) an jedem Bahnsteigende. Grün zeigen sie nur, solange für den nächsten Zug eine Fahrstraße eingestellt ist. Ein roter Punkt über einem Zug heißt: Er wartet am Einfahrsignal (eine Zahl: so viele Züge warten hintereinander). Die Zugfarbe zeigt, wie ein Zug fährt: weiß nach Plan, blau auf anderem Fahrweg zum geplanten Gleis, rosa auf ein anderes Bahnsteiggleis verlegt. Ein lila Schild zeigt die Verspätung in Minuten. Läuft alles nach Plan, wie jetzt, gibt es keine. Jeder Abschnitt gehört immer nur einem Zug: Gelb ist er für dessen Fahrstraße reserviert, rot belegt.' : 'Signals stand on the right of the track in the direction of travel: home signals A (west) and F (east) at the entries, exit signals N (eastbound) and P (westbound) at each platform end. They show green only while a route is set for the next train. A red dot above a train means it is held at the home signal (a number: that many trains queue behind each other). Train colours show how each train runs: white as planned, blue on another route to its planned track, pink moved to another platform track. A purple badge shows minutes late. When everything runs to plan, as now, there are none. Each section only ever belongs to one train: yellow while reserved for its route, red while occupied.'}</p>
+ <p class="small">${S.lang === 'de' ? 'Fahrplan: 64 Züge zwischen 06:00 und 10:00 (Beispieldaten).' : 'Timetable: 64 trains between 06:00 and 10:00 (sample data).'}</p>`;
+ scenarioSelect(null);
+ if (view.mode !== 'intro' + JSON.stringify(S.cfg)) { setView({ L, res: run, disr: [], t0: 0, t1: 240, t: 30, mode: 'intro' + JSON.stringify(S.cfg) }); if (!reduce) setPlay(true); }
+}
+
+const rkey = lv => S.built[lv].slice().sort().join() + (lv === 3 ? '|' + S.g3 : '');
+function growthUI() {
+ return `<h3>${T().l5.growth}</h3><div class="seg" role="group">${[0, 0.1, 0.2, 0.3, 0.4].map(g => `<button data-g3="${g}" aria-pressed="${S.g3 === g}">${g ? '+' + Math.round(g * 100) + '%' : T().l5.today}</button>`).join('')}</div><p class="small">${T().l3g.gNote}</p>`;
+}
+function levelBuild(lv, txL, fbFn) {
+ const tx = T();
+ const rer = () => screenFor(lv)();
+ L_.innerHTML = `<div class="kick">${txL.kick}</div><h2>${txL.h}</h2>${txL.p.map(p => `<p>${p}</p>`).join('')}${lv === 3 ? growthUI() : ''}${shop(lv)}<div class="row"><button class="go" id="run">${tx.run}</button></div>`;
+ bindShop(lv, rer);
+ if (lv === 3) L_.querySelectorAll('[data-g3]').forEach(b => b.onclick = () => { S.g3 = +b.dataset.g3; LV[3].growth = S.g3; view.mode = ''; rer(); });
+ const L = SIM.buildLayout(S.built[lv]);
+ const lvd = LV[lv];
+ if (!R[lv] || R[lv].key !== rkey(lv)) {
+  if (view.mode !== 'build' + lv + S.built[lv].join()) { setView({ L, res: null, disr: lvd.instances[0], t0: 0, t1: 240, t: lvd.instances[0][0].t0 + 5, mode: 'build' + lv + S.built[lv].join() }); setPlay(false); }
+  R_.innerHTML = `<h2>${tx.res.title}</h2><div class="empty">${tx.res.empty}</div>`;
+ }
+ $('run').onclick = () => {
+  $('run').disabled = true; $('run').textContent = tx.running;
+  setTimeout(() => {
+   const o = evalC([], lvd), y = evalC(S.built[lv], lvd);
+   R[lv] = { key: rkey(lv), o, y };
+   const red = -pct(y.OIS, o.OIS);
+   const st = lv === 1 ? (red >= 40 ? 3 : red >= 15 ? 2 : red > 0 ? 1 : 0) : (red >= 40 ? 3 : red >= 25 ? 2 : red > 5 ? 1 : 0);
+   S.best[lv] = Math.max(S.best[lv] || 0, st);
+   S.unlocked = Math.max(S.unlocked, lv + 1);
+   if (lv === 3) S.l3layout = S.built[3].slice();
+   render(); showResult(lv);
+  }, 30);
+ };
+ if (R[lv] && R[lv].key === rkey(lv)) showResult(lv, true);
+}
+function showResult(lv, keepView) {
+ const tx = T(), r = R[lv], red = -pct(r.y.OIS, r.o.OIS), n = LV[lv].instances.length;
+ const st = lv === 1 ? (red >= 40 ? 3 : red >= 15 ? 2 : red > 0 ? 1 : 0) : (red >= 40 ? 3 : red >= 25 ? 2 : red > 5 ? 1 : 0);
+ let fb = '';
+ if (lv === 1) fb = red >= 40 ? T().l1fb.good : red >= 15 ? T().l1fb.mid : red < -2 ? T().l1fb.worse : T().l1fb.bad;
+ else {
+  const swO = r.o.runs.filter((_, i) => LV[3].instances[i][0].nodes[0][0] !== 'P').reduce((s, x) => s + x.m.OIS, 0);
+  const swY = r.y.runs.filter((_, i) => LV[3].instances[i][0].nodes[0][0] !== 'P').reduce((s, x) => s + x.m.OIS, 0);
+  const pcO = r.o.runs.filter((_, i) => LV[3].instances[i][0].nodes[0][0] === 'P').reduce((s, x) => s + x.m.OIS, 0);
+  const pcY = r.y.runs.filter((_, i) => LV[3].instances[i][0].nodes[0][0] === 'P').reduce((s, x) => s + x.m.OIS, 0);
+  const t3 = T().l3fb;
+  fb = (st >= 3 ? t3.g3 : st === 2 ? t3.g2 : S.built[3].includes('P7') ? t3.g1 : t3.g1b) + `</p><h3>${t3.split}</h3><div class="bars">` +
+   [[t3.sw, pct(swY, swO)], [t3.pc, pct(pcY, pcO)]].map(([l, c]) => `<span>${l}</span><div class="b" style="width:${Math.min(100, Math.abs(c))}%;background:${c <= 0 ? 'var(--c)' : 'var(--r)'}"></div><span class="num" style="font-size:18px">${c > 0 ? '+' : ''}${c}%</span>`).join('') + `</div><p class="small" id="bestP">${bestTxt()}</p><p class="small">${(S.lang === 'de' ? 'Verkehr: ' : 'Traffic: ') + (S.g3 ? '+' + Math.round(S.g3 * 100) + '%' : T().l5.today) + ' · ' + r.o.T.length + (S.lang === 'de' ? ' Züge' : ' trains')}`;
+ }
+ R_.innerHTML = `<h2>${tx.res.title} <span class="stars" style="font-size:22px">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span></h2>
+  <div class="big"><span class="num">${red > 0 ? '−' : '+'}${Math.abs(red)}%</span><span>${red > 0 ? tx.res.red : tx.res.more}</span></div>
+  <p class="note">${fb}</p>${resTable(r.o, r.y, n)}${curveFig('cv' + lv)}
+  <p class="small">${tx.res.watch}</p>
+  <div class="row"><button class="go" id="nxt">${tx.res.next}</button></div>`;
+ drawCurve('cv' + lv, r.o.curve, r.y.curve, 45);
+ if (lv === 3) calcBest();
+ $('nxt').onclick = () => go(lv + 1);
+ const show = i => replay(r.y.L, r.y.runs[i].res, LV[lv].instances[i], r.o.runs[i].res);
+ if (n > 1) {
+  const order = r.y.runs.map((x, i) => i).sort((a, b) => r.o.runs[b].m.OIS - r.o.runs[a].m.OIS);
+  scenarioSelect(order.map(i => disrName(LV[lv].instances[i]) + ' · OIS ' + Math.round(r.o.runs[i].m.OIS) + ' → ' + Math.round(r.y.runs[i].m.OIS)), k => show(order[k]));
+  if (!keepView) show(order[0]);
+ } else { scenarioSelect(null); if (!keepView) show(0); }
+ view.mode = 'res' + lv;
+}
+function screen1() { levelBuild(1, T().l1); }
+function screen3() { levelBuild(3, T().l3); }
+function screenFor(lv) { return lv === 1 ? screen1 : screen3; }
+
+function predUI(opts, sel, correct, done, id) {
+ return `<div class="choice" role="group">${opts.map((o, i) => `<button data-${id}="${i}" aria-pressed="${sel === i}" class="${done ? (i === correct ? 'ok' : sel === i ? 'no' : '') : ''}" ${done ? 'disabled' : ''}>${o}</button>`).join('')}</div>`;
+}
+function screen2() {
+ const tx = T().l2, tr = T().l2res;
+ L_.innerHTML = `<div class="kick">${tx.kick}</div><h2>${tx.h}</h2>${tx.p.map(p => `<p>${p}</p>`).join('')}${predUI(tx.opts, S.pred2, 0, S.done2, 'p2')}<div class="row"><button class="go" id="run2" ${S.pred2 == null || S.done2 ? 'disabled' : ''}>${tx.go}</button></div>`;
+ L_.querySelectorAll('[data-p2]').forEach(b => b.onclick = () => { S.pred2 = +b.dataset.p2; screen2(); });
+ $('run2').onclick = () => { $('run2').textContent = T().running; setTimeout(() => { S.done2 = true; S.unlocked = Math.max(S.unlocked, 3); render(); }, 30); };
+ if (!S.done2) { R_.innerHTML = `<h2>${T().res.title}</h2><div class="empty">${S.lang === 'de' ? 'Gib einen Tipp ab und starte das Experiment.' : 'Make your prediction and run the experiment.'}</div>`; scenarioSelect(null); setView({ L: SIM.buildLayout([]), res: null, disr: [], t: 60, t0: 0, t1: 240, mode: 'l2' }); setPlay(false); return; }
+ const data = [15, 30, 45, 60].map(D => {
+  const a = evalC([], { peak: 1, hours: 4, instances: SW.flatMap(n => [50, 110].map(t0 => [{ nodes: [n], t0, D }])) });
+  const b = evalC([], { peak: 1, hours: 4, instances: PL.flatMap(n => [50, 110].map(t0 => [{ nodes: [n], t0, D }])) });
+  return { D, a, b };
+ });
+ const mx = Math.max(...data.map(d => d.a.OIS));
+ R_.innerHTML = `<h2>${tr.h}</h2><div class="bars">${data.map(d => `<span class="num" style="font-size:18px;grid-column:1/4;color:var(--ink);margin-top:6px">${d.D} min</span><span>${tr.sw}</span><div class="b" style="width:${100 * d.a.OIS / mx}%;background:#ff8a1f"></div><span class="num" style="font-size:18px">${Math.round(d.a.OIS)}</span><span>${tr.pc}</span><div class="b" style="width:${Math.max(1, 100 * d.b.OIS / mx)}%;background:#8a9ba1"></div><span class="num" style="font-size:18px">${Math.round(d.b.OIS)}</span>`).join('')}</div>
+ <p class="small">${S.lang === 'de' ? 'Mittlerer OIS je Szenario, ursprünglicher Gleisplan, Morgenspitze.' : 'Mean OIS per scenario, original layout, morning peak.'}</p>
+ <p class="note">${S.pred2 === 0 ? tr.right : tr.wrong}${tr.ex}</p><p>${tr.paper}</p><div class="row"><button class="go" id="nxt">${T().res.next}</button></div>`;
+ $('nxt').onclick = () => go(3);
+ const d45 = data[2];
+ const insts = SW.flatMap(n => [50, 110].map(t0 => [{ nodes: [n], t0, D: 45 }])).concat(PL.flatMap(n => [50, 110].map(t0 => [{ nodes: [n], t0, D: 45 }])));
+ const runs = d45.a.runs.concat(d45.b.runs);
+ scenarioSelect(insts.map((x, i) => disrName(x) + ' · OIS ' + Math.round(runs[i].m.OIS)), k => replay(d45.a.L, runs[k].res, insts[k]));
+ if (view.mode !== 'l2r') { replay(d45.a.L, runs[2].res, insts[2]); view.mode = 'l2r'; }
+}
+
+function screen4() {
+ const tx = T().l4, tr = T().l4res;
+ if (!S.l3layout) { L_.innerHTML = `<div class="kick">${tx.kick}</div><h2>${tx.h}</h2><p>${tx.need}</p>`; R_.innerHTML = ''; return; }
+ L_.innerHTML = `<div class="kick">${tx.kick}</div><h2>${tx.h}</h2>${tx.p.map(p => `<p>${p}</p>`).join('')}
+  <p class="small">${S.lang === 'de' ? 'Dein Gleisplan: ' : 'Your layout: '}${S.l3layout.length ? S.l3layout.map(id => T().ups[id][0]).join(', ') : '–'}</p>
+  ${predUI(tx.opts, S.pred4, 1, S.done4, 'p4')}<div class="row"><button class="go" id="run4" ${S.pred4 == null || S.done4 ? 'disabled' : ''}>${tx.go}</button></div>`;
+ L_.querySelectorAll('[data-p4]').forEach(b => b.onclick = () => { S.pred4 = +b.dataset.p4; screen4(); });
+ $('run4').onclick = () => { $('run4').textContent = T().running; setTimeout(() => { S.done4 = true; S.unlocked = Math.max(S.unlocked, 5); render(); }, 30); };
+ if (!S.done4) { R_.innerHTML = `<h2>${T().res.title}</h2><div class="empty">${S.lang === 'de' ? 'Gib einen Tipp ab und starte den Test.' : 'Make your prediction and run the test.'}</div>`; scenarioSelect(null); setView({ L: SIM.buildLayout(S.l3layout), res: null, disr: [], t: 60, t0: 0, t1: 240, mode: 'l4' }); setPlay(false); return; }
+ const Ds = [15, 30, 45, 60];
+ const data = Ds.map(D => { const lv = { peak: 1, hours: 4, instances: PAIRS.map(p => [{ nodes: p, t0: 80, D }]) }; return { D, lv, o: evalC([], lv), y: evalC(S.l3layout, lv) }; });
+ R_.innerHTML = `<h2>${tr.h}</h2><div class="fig" id="cv4"><svg></svg></div>
+  <p class="small" style="display:flex;gap:16px;flex-wrap:wrap"><span><i style="display:inline-block;width:18px;height:3px;background:#8a9ba1;vertical-align:middle;margin-right:6px"></i>${T().res.old}</span><span><i style="display:inline-block;width:18px;height:3px;background:var(--c);vertical-align:middle;margin-right:6px"></i>${T().res.you}</span></p>
+  <p class="note">${S.pred4 === 1 ? tr.right : tr.wrong}${tr.ex}</p><p>${tr.paper}</p>${resTable(data[3].o, data[3].y, PAIRS.length)}<p class="small">${S.lang === 'de' ? 'Tabelle: Störungsdauer 60 Minuten.' : 'Table: 60-minute failures.'}</p>
+  <div class="row"><button class="go" id="nxt">${T().res.next}</button></div>`;
+ $('nxt').onclick = () => go(5);
+ const s = $('cv4').querySelector('svg');
+ const draw = () => {
+  const W = s.clientWidth, H = s.clientHeight, m = { l: 44, r: 16, t: 14, b: 34 };
+  if (W < 80 || H < 80) return;
+  const mx = Math.max(...data.map(d => d.o.OIS)) * 1.1;
+  const xs = i => m.l + (W - m.l - m.r) * i / 3, ys = v => m.t + (H - m.t - m.b) * (1 - v / mx);
+  let h = '';
+  for (const v of [0, Math.round(mx / 2 / 100) * 100]) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${ys(v)}" y2="${ys(v)}" stroke="#2a373c"/><text x="${m.l - 6}" y="${ys(v) + 4}" text-anchor="end">${v}</text>`;
+  Ds.forEach((D, i) => h += `<text x="${xs(i)}" y="${H - 14}" text-anchor="middle">${D}</text>`);
+  h += `<text x="${W - m.r}" y="${H - 1}" text-anchor="end">${tr.dur}</text><text x="${m.l}" y="${m.t + 2}" >OIS</text>`;
+  for (const [k, col] of [['o', '#8a9ba1'], ['y', 'var(--c)']]) {
+   h += `<polyline fill="none" stroke="${col}" stroke-width="3" points="${data.map((d, i) => xs(i) + ',' + ys(d[k].OIS)).join(' ')}"/>`;
+   data.forEach((d, i) => h += `<circle cx="${xs(i)}" cy="${ys(d[k].OIS)}" r="5" fill="${col}"/>`);
+  }
+  s.innerHTML = h;
+ };
+ if (figs.cv4) figs.cv4.disconnect(); figs.cv4 = new ResizeObserver(draw); figs.cv4.observe(s);
+ const d = data[3];
+ scenarioSelect(PAIRS.map((p, i) => disrName(d.lv.instances[i]) + ' · OIS ' + Math.round(d.o.runs[i].m.OIS) + ' → ' + Math.round(d.y.runs[i].m.OIS)), k => replay(d.y.L, d.y.runs[k].res, d.lv.instances[k], d.o.runs[k].res));
+ if (view.mode !== 'l4r') { replay(d.y.L, d.y.runs[0].res, d.lv.instances[0], d.o.runs[0].res); view.mode = 'l4r'; }
+}
+
+function screen6() {
+ const tx = T().deb;
+ L_.innerHTML = `<div class="kick">${tx.kick}</div><h2>${tx.h}</h2><div class="big"><span class="num" style="color:var(--y)">★ ${totalStars()}</span><span>${tx.stars(totalStars(), MAXSTARS)}</span></div>
+  <ul class="lessons">${tx.l.map(([a, b]) => `<li><b>${a}</b>${b}</li>`).join('')}</ul>`;
+ R_.innerHTML = `<h2>${tx.simp}</h2><p>${tx.simpT}</p>
+  <h3>${S.lang === 'de' ? 'Deine Ergebnisse' : 'Your results'}</h3>
+  ${R[5] ? `<p>${T().steps[5]}: <b class="num" style="font-size:20px">${eur(R[5].ec.npv)}</b> NPV</p>` : ''}<div class="bars">${[[T().steps[1], R[1]], [T().steps[3], R[3]]].map(([l, r]) => r ? `<span>${l}</span><div class="b" style="width:${Math.max(2, Math.min(100, -pct(r.y.OIS, r.o.OIS)))}%;background:var(--c)"></div><span class="num" style="font-size:18px">${pct(r.y.OIS, r.o.OIS)}% OIS</span>` : '').join('')}</div>
+  <p class="small">${S.lang === 'de' ? 'Zum Vergleich, Studie: etwa −25 % OIS bei Weichenstörungen.' : 'For comparison, the study: about −25% OIS for switch failures.'}</p>
+  <div class="row"><button class="go" id="again">${tx.again}</button></div>`;
+ $('again').onclick = () => { LV[3].growth = 0; S = { cfg: S.cfg, lang: S.lang, step: 0, unlocked: 0, built: { 1: [], 3: [], 5: [] }, best: {}, pred2: null, pred4: null, done2: false, done4: false, g3: 0, g5: 0.3, econ: Object.assign({}, DEFE) }; R = {}; view.mode = ''; render(); };
+ if (S.l3layout && view.mode !== 'deb') { setView({ L: SIM.buildLayout(S.l3layout), res: null, disr: [], t: 60, t0: 0, t1: 240, mode: 'deb' }); setPlay(false); scenarioSelect(null); }
+}
+
+// ---------------- Level 5: investment case ----------------
+const eur = v => { const m = v / 1e6, a = Math.abs(m); return (m < 0 ? '−' : '') + (a >= 10 ? a.toFixed(0) : a.toFixed(1)).replace('.', S.lang === 'de' ? ',' : '.') + (S.lang === 'de' ? ' Mio. €' : ' M€'); };
+const lv5 = g => Object.assign({}, LV[5], { growth: g });
+function econ(o, y, ups) {
+ const E = S.econ, inst = LV[5].instances;
+ const yearCost = e => e.runs.reduce((sum, r, i) => { const f = (inst[i][0].nodes[0][0] === 'P' ? E.fPl : E.fSw) / 2; return sum + f * (r.m.totD * E.cMin + r.m.nC * E.cCan + r.m.sumP * E.cPlat); }, 0);
+ const inv = ups.reduce((a, id) => a + SIM.UPGRADES.find(u => u.id === id).cost, 0) * 1e6;
+ const dO = yearCost(o), dY = yearCost(y), capB = (o.rejected - y.rejected) * E.vPath * E.days, mt = inv * E.maint / 100;
+ const r = E.rate / 100, af = r > 0 ? (1 - (1 + r) ** -E.yrs) / r : E.yrs;
+ const net = dO - dY + capB - mt, npv = af * net - inv;
+ return { dO, dY, capB, mt, inv, net, npv, bcr: inv + af * mt > 0 ? af * (dO - dY + capB) / (inv + af * mt) : 0, pay: net > 0 ? inv / net : Infinity };
+}
+let job5 = null;
+function screen5() {
+ const tx = T().l5, E = S.econ;
+ const gs = [0, 0.1, 0.2, 0.3, 0.4];
+ L_.innerHTML = `<div class="kick">${tx.kick}</div><h2>${tx.h}</h2>${tx.p.map(p => `<p>${p}</p>`).join('')}
+  <h3>${tx.growth}</h3><div class="seg" role="group">${gs.map(g => `<button data-g="${g}" aria-pressed="${S.g5 === g}">${g ? '+' + Math.round(g * 100) + '%' : tx.today}</button>`).join('')}</div>
+  ${shop(5)}
+  <details class="set" style="margin-top:10px"><summary>${tx.econ}</summary><div style="padding:4px 16px 16px"><p class="small">${tx.econNote}</p>
+   <div class="wgrid" style="grid-template-columns:repeat(2,minmax(0,1fr))">${Object.keys(DEFE).map(k => `<label for="e_${k}">${tx.e[k]}<input id="e_${k}" type="number" inputmode="decimal" min="0" step="any" value="${E[k]}"></label>`).join('')}</div>
+   <button class="ghost" id="eReset" style="margin-top:10px">${T().wReset}</button></div></details>
+  <div class="row"><button class="go" id="run5">${tx.run}</button></div>`;
+ bindShop(5, screen5);
+ L_.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { S.g5 = +b.dataset.g; R[5] = null; screen5(); });
+ Object.keys(DEFE).forEach(k => $('e_' + k).onchange = e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (isFinite(v) && v >= 0) { S.econ[k] = v; if (R[5]) { R[5] = null; screen5(); } } else e.target.value = S.econ[k]; });
+ $('eReset').onclick = () => { S.econ = Object.assign({}, DEFE); R[5] = null; screen5(); };
+ const key = S.built[5].slice().sort().join() + '|' + S.g5 + '|' + JSON.stringify(S.econ) + JSON.stringify(S.cfg);
+ $('run5').onclick = () => {
+  $('run5').disabled = true; $('run5').textContent = T().running;
+  setTimeout(() => {
+   const lv = lv5(S.g5), o = evalC([], lv), y = evalC(S.built[5], lv);
+   R[5] = { key, o, y, ec: econ(o, y, S.built[5]), ups: S.built[5].slice() };
+   S.unlocked = Math.max(S.unlocked, 6); render();
+  }, 30);
+ };
+ if (!R[5] || R[5].key !== key) {
+  R_.innerHTML = `<h2>${T().res.title}</h2><div class="empty">${T().res.empty}</div>`;
+  scenarioSelect(null);
+  if (view.mode !== 'l5b' + S.built[5].join()) { setView({ L: SIM.buildLayout(S.built[5]), res: null, disr: [], t: 60, t0: 0, t1: 240, mode: 'l5b' + S.built[5].join() }); setPlay(false); }
+  return;
+ }
+ const r = R[5], ec = r.ec, tr = T().l5res, f0 = x => Math.round(x).toLocaleString(S.lang === 'de' ? 'de-DE' : 'en-GB');
+ const stars5 = () => { const b = r.bestNpv; if (ec.npv <= 0) return 0; if (b != null && ec.npv >= 0.85 * b) return 3; return ec.bcr >= 1.5 ? 2 : 1; };
+ const draw = () => {
+  const st = stars5(); S.best[5] = Math.max(S.best[5] || 0, st); $('starTotal').textContent = '★ ' + totalStars() + '/' + MAXSTARS;
+  const fb = st === 3 ? tr.fb3 : st === 2 ? tr.fb2 : st === 1 ? tr.fb1 : tr.fb0;
+  R_.innerHTML = `<h2>${T().res.title} <span class="stars" style="font-size:22px">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span></h2>
+   <div class="big"><span class="num" style="color:${ec.npv >= 0 ? 'var(--c)' : 'var(--r)'}">${eur(ec.npv)}</span><span>${tr.npv}</span></div>
+   <p class="note">${fb}</p><p class="small" id="best5">${r.bestNpv != null ? tr.best(eur(r.bestNpv)) : ''}</p>
+   <div class="scroll"><table class="res"><thead><tr><th>${tr.cap}</th><th>${tr.old}</th><th>${tr.you}</th></tr></thead><tbody>
+    <tr><td>${tr.req}</td><td>${r.o.requested}</td><td>${r.y.requested}</td></tr>
+    <tr><td>${tr.acc}</td><td>${r.o.requested - r.o.rejected}</td><td class="${r.y.rejected < r.o.rejected ? 'better' : ''}">${r.y.requested - r.y.rejected}</td></tr>
+    <tr><td>${tr.rej}</td><td>${r.o.rejected}</td><td>${r.y.rejected}</td></tr></tbody></table></div>
+   <div class="scroll"><table class="res"><thead><tr><th>${tr.money}</th><th>${tr.old}</th><th>${tr.you}</th></tr></thead><tbody>
+    <tr><td>${tr.dis}</td><td>${eur(ec.dO)}</td><td class="${ec.dY < ec.dO ? 'better' : 'worse'}">${eur(ec.dY)}</td></tr>
+    <tr><td>${tr.capB}</td><td>–</td><td>${eur(ec.capB)}</td></tr>
+    <tr><td>${tr.mt}</td><td>–</td><td>${eur(-ec.mt)}</td></tr>
+    <tr><td><b>${tr.net}</b></td><td>–</td><td class="${ec.net >= 0 ? 'better' : 'worse'}">${eur(ec.net)}</td></tr>
+    <tr><td>${tr.inv}</td><td>–</td><td>${eur(ec.inv)}</td></tr>
+    <tr><td>${tr.bcr}</td><td>–</td><td>${ec.bcr.toFixed(2).replace('.', S.lang === 'de' ? ',' : '.')}</td></tr>
+    <tr><td>${tr.pay}</td><td>–</td><td>${isFinite(ec.pay) ? ec.pay.toFixed(1).replace('.', S.lang === 'de' ? ',' : '.') : tr.never}</td></tr></tbody></table></div>
+   <h3>${tr.curve}</h3><p class="small">${tr.curveSub}</p><div class="bars" id="npvBars">${r.byG ? r.byG.map(([g, v]) => { const mx = Math.max(...r.byG.map(x => Math.abs(x[1])), 1); return `<span>${g ? '+' + Math.round(g * 100) + '%' : T().l5.today}</span><div class="b" style="width:${Math.max(1, 100 * Math.abs(v) / mx)}%;background:${v >= 0 ? 'var(--c)' : 'var(--r)'}"></div><span class="num" style="font-size:18px">${eur(v)}</span>`; }).join('') : `<span class="small" style="grid-column:1/4" id="calc5"></span>`}</div>
+   <p class="small">${tr.note}</p><p class="small">${T().res.watch}</p>
+   <div class="row"><button class="go" id="nxt">${T().res.next}</button></div>`;
+  $('nxt').onclick = () => go(6);
+ };
+ draw();
+ const lv = lv5(S.g5), inst = LV[5].instances;
+ const order = r.y.runs.map((x, i) => i).sort((a, b) => r.o.runs[b].m.OIS - r.o.runs[a].m.OIS);
+ scenarioSelect(order.map(i => disrName(inst[i]) + ' · OIS ' + Math.round(r.o.runs[i].m.OIS) + ' → ' + Math.round(r.y.runs[i].m.OIS)), k => replay(r.y.L, r.y.runs[order[k]].res, inst[order[k]], r.o.runs[order[k]].res));
+ if (view.mode !== 'l5r' + key) { replay(r.y.L, r.y.runs[order[0]].res, inst[order[0]], r.o.runs[order[0]].res); view.mode = 'l5r' + key; }
+ // background work: NPV under each forecast, then the best combination for the chosen forecast
+ if (r.byG && r.bestNpv != null) return;
+ const ids = SIM.UPGRADES.map(u => u.id), combos = [];
+ for (let m = 1; m < 1 << ids.length; m++) { const c = ids.filter((_, i) => m >> i & 1); if (c.reduce((a, id) => a + SIM.UPGRADES.find(u => u.id === id).cost, 0) <= LV[5].budget) combos.push(c); }
+ const tasks = gs.map(g => ['g', g]).concat(combos.map(c => ['c', c]));
+ const byG = [], job = job5 = {}; let i = 0, best = 0;
+ const step = () => {
+  if (job !== job5 || R[5] !== r || S.step !== 5) return;
+  if (i < tasks.length) {
+   const [k, v] = tasks[i++];
+   if (k === 'g') { const l = lv5(v), o2 = evalC([], l), y2 = evalC(r.ups, l); byG.push([v, econ(o2, y2, r.ups).npv]); if (byG.length === gs.length) { r.byG = byG; draw(); } }
+   else { const o2 = evalC([], lv), y2 = evalC(v, lv); best = Math.max(best, econ(o2, y2, v).npv); }
+   const c = $('calc5'); if (c) c.textContent = tr.calc(i, tasks.length);
+   const b = $('best5'); if (b && i > gs.length) b.textContent = tr.calc(i, tasks.length);
+   setTimeout(step, 0); return;
+  }
+  r.bestNpv = Math.max(best, ec.npv); draw();
+ };
+ setTimeout(step, 30);
+}
+
+// ---------------- Settings ----------------
+const WK = ['route', 'plat', 'delay', 'cancel'];
+const fmtW = v => String(v).replace('.', S.lang === 'de' ? ',' : '.');
+function renderSettings() {
+ const tx = T();
+ $('relR').textContent = tx.rel.route; $('relS').textContent = tx.rel.sect;
+ $('relR').setAttribute('aria-pressed', S.cfg.rel === 'route'); $('relS').setAttribute('aria-pressed', S.cfg.rel === 'sect');
+ $('relTxt').textContent = tx.relTxt[S.cfg.rel];
+ $('wgrid').innerHTML = WK.map((k, i) => `<label for="w_${k}">${tx.wl[i]}<input id="w_${k}" type="number" inputmode="decimal" min="0" step="any" value="${S.cfg.w[k]}"></label>`).join('');
+ WK.forEach(k => $('w_' + k).onchange = e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (isFinite(v) && v >= 0) { S.cfg.w[k] = v; cfgChanged(); } else e.target.value = S.cfg.w[k]; });
+ const w = S.cfg.w, ok = w.cancel > w.delay && w.delay > w.plat && w.plat > w.route;
+ $('wWarn').textContent = ok ? '' : tx.wWarn; $('wWarn').className = 'small warn';
+ $('setSum').textContent = '· ' + tx.sum(tx.look[S.cfg.look], tx.rel[S.cfg.rel], WK.map(k => fmtW(w[k])).join(' / '));
+ $('lk0').textContent = tx.look[0]; $('lk4').textContent = tx.look[4];
+ $('lk0').setAttribute('aria-pressed', S.cfg.look === 0); $('lk4').setAttribute('aria-pressed', S.cfg.look === 4);
+ $('lkTxt').textContent = tx.lookTxt[S.cfg.look];
+ $('lgJ').hidden = S.cfg.rel !== 'sect';
+}
+function cfgChanged() {
+ const had = Object.keys(R).length > 0;
+ R = {}; view.mode = '';
+ render();
+ if (had && (S.step === 1 || S.step === 3)) R_.insertAdjacentHTML('afterbegin', `<p class="note warn">${T().setChanged}</p>`);
+}
+$('lk0').onclick = () => { if (S.cfg.look !== 0) { S.cfg.look = 0; cfgChanged(); } };
+$('lk4').onclick = () => { if (S.cfg.look !== 4) { S.cfg.look = 4; cfgChanged(); } };
+$('relR').onclick = () => { if (S.cfg.rel !== 'route') { S.cfg.rel = 'route'; cfgChanged(); } };
+$('relS').onclick = () => { if (S.cfg.rel !== 'sect') { S.cfg.rel = 'sect'; cfgChanged(); } };
+$('wReset').onclick = () => { S.cfg.w = Object.assign({}, DEFW); cfgChanged(); };
+
+// best possible level-3 layout for the current settings (all affordable combinations, computed in small steps)
+const bestCache = {};
+let bestJob = null;
+function bestTxt() { const b = bestCache[JSON.stringify(S.cfg) + S.g3]; return b == null ? '' : T().res.best(b); }
+function calcBest() {
+ const key = JSON.stringify(S.cfg) + S.g3;
+ if (bestCache[key] != null) { if ($('bestP')) $('bestP').textContent = bestTxt(); return; }
+ const ids = SIM.UPGRADES.map(u => u.id), combos = [];
+ for (let m = 1; m < 1 << ids.length; m++) { const c = ids.filter((_, i) => m >> i & 1); if (c.reduce((a, id) => a + SIM.UPGRADES.find(u => u.id === id).cost, 0) <= LV[3].budget) combos.push(c); }
+ const base = evalC([], LV[3]).OIS; let best = 0, i = 0; const job = bestJob = {};
+ const step = () => {
+  if (job !== bestJob || JSON.stringify(S.cfg) + S.g3 !== key) return;
+  if (i < combos.length) { best = Math.max(best, -pct(evalC(combos[i], LV[3]).OIS, base)); i++; if ($('bestP')) $('bestP').textContent = T().res.bestCalc(i, combos.length); setTimeout(step, 0); return; }
+  bestCache[key] = best; if ($('bestP')) $('bestP').textContent = bestTxt();
+ };
+ step();
+}
+
+$('lEN').onclick = () => { S.lang = 'en'; render(); drawPanel(); };
+$('lDE').onclick = () => { S.lang = 'de'; render(); drawPanel(); };
+
+function start(saved) {
+ // merge saved state field by field, so a snapshot from an older version (fewer levels or settings) cannot break the page
+ if (saved && typeof saved === 'object') {
+  const ok = id => SIM.UPGRADES.some(u => u.id === id);
+  if (saved.lang === 'en' || saved.lang === 'de') S.lang = saved.lang;
+  if (saved.built) for (const k of [1, 3, 5]) if (Array.isArray(saved.built[k])) S.built[k] = saved.built[k].filter(ok);
+  if (Array.isArray(saved.l3layout)) S.l3layout = saved.l3layout.filter(ok);
+  if (saved.cfg) { if (saved.cfg.rel === 'sect' || saved.cfg.rel === 'route') S.cfg.rel = saved.cfg.rel; if (saved.cfg.look === 0 || saved.cfg.look === 4) S.cfg.look = saved.cfg.look; if (saved.cfg.w) for (const k of Object.keys(DEFW)) if (isFinite(saved.cfg.w[k])) S.cfg.w[k] = +saved.cfg.w[k]; }
+  if (saved.econ) for (const k of Object.keys(DEFE)) if (isFinite(saved.econ[k])) S.econ[k] = +saved.econ[k];
+  if ([0, 0.1, 0.2, 0.3, 0.4].includes(saved.g5)) S.g5 = saved.g5;
+  if ([0, 0.1, 0.2, 0.3, 0.4].includes(saved.g3)) { S.g3 = saved.g3; LV[3].growth = S.g3; }
+  if (saved.v === 2) { S.unlocked = Math.min(6, saved.unlocked | 0); S.step = Math.min(saved.step | 0, S.unlocked); }
+  else { S.unlocked = Math.min(4, saved.unlocked | 0); S.step = Math.min(saved.step | 0, S.unlocked); } // older version: level numbering changed
+  if (S.step === 4 && !S.l3layout) S.step = 3;
+ }
+ if (!saved || !saved.lang) { const nl = (navigator.language || '').toLowerCase(); if (nl.startsWith('de')) S.lang = 'de'; }
+ render();
+}
+try { window.claude?.hot?.snapshot?.(() => ({ v: 2, cfg: S.cfg, econ: S.econ, g3: S.g3, g5: S.g5, lang: S.lang, step: S.step, unlocked: S.unlocked, built: S.built, l3layout: S.l3layout || null })); } catch (e) {}
+const hot = window.claude?.hot;
+if (hot && hot.ready) hot.ready(start); else start(hot?.data ?? {});
+}
+</script>
+</body>
+</html>

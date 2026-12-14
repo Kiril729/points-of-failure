@@ -1,0 +1,9 @@
+film/film.html
+film/fonts/
+film/frames_*/
+film/scenes*/
+film/*.jpg
+film/*.mp4
+film/*.log
+node_modules/
+__pycache__/
