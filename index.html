@@ -55,6 +55,27 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .panel{overflow-x:auto}
 .panel svg{display:block;width:100%;height:auto}
 @media(max-width:600px){.panel svg{min-width:680px}}
+.swipe{display:none}
+/* Phones: compact header, level buttons in one swipeable row, smaller legend */
+@media(max-width:600px){
+ .swipe{display:block;margin:6px 2px 0;font-size:13px;color:var(--mut)}
+}
+/* Phones in landscape: the panel fits the screen height */
+@media(max-height:500px) and (max-width:1279px){
+ .panel svg{max-height:calc(100vh - 24px)}
+}
+@media(max-width:600px),(max-height:500px) and (max-width:1279px){
+ .panelband{padding-block:12px 4px}
+ .top .wrap{gap:8px 10px;padding-block:8px}
+ .brand{order:1}.brand h1{font-size:26px}.brand span{display:none}
+ .stars{order:2}.lang{order:3}
+ .lang button{min-width:44px;padding:8px 10px}
+ .steps{order:4;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * max(16px,3vw));padding-inline:max(16px,3vw)}
+ .steps::-webkit-scrollbar{display:none}
+ .steps button{white-space:nowrap;flex:none;font-size:14px;padding:8px 10px}
+ .legend{font-size:12.5px;gap:4px 12px;padding-block:4px}
+ .bar .ctl{flex-basis:100%}
+}
 .panel svg text{font-family:"Barlow Condensed",sans-serif;fill:var(--mut);font-size:15px}
 .blink{animation:bl 1s steps(2,start) infinite}
 @keyframes bl{to{visibility:hidden}}
@@ -90,7 +111,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 </style>
 <div class="stage">
 <section class="panelband"><div class="wrap">
-  <div class="panel"><svg id="pan" viewBox="0 0 1000 392" role="img" aria-label="Track diagram of the station"></svg></div>
+  <div class="panel" id="panelBox"><svg id="pan" viewBox="0 0 1000 392" role="img" aria-label="Track diagram of the station"></svg></div>
+  <p class="swipe" data-i="swipe"></p>
   <div class="bar">
     <span class="clock num" id="clk">06:00</span>
     <span id="status"></span>
@@ -540,6 +562,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const TX = {
  en: {
   title: 'Points of Failure', sub: 'A station resilience game',
+  swipe: 'Swipe the panel sideways to see the whole station, or turn your phone.',
   liveH: 'Resilience curve, live', liveThis: 'this layout', liveNote: 'share of scheduled movements that happened in the last 15 min', lgTrack: 'track', lgSig: 'signal: red stop, green proceed', lgRes: 'route reserved', lgOcc: 'occupied by a train', lgJoint: 'detection section boundary', lgFail: 'failed', lgUp: 'your upgrade', lgDel: '+n = minutes late', lgPlan: 'train as planned', lgRoute: 'other route, same track', lgPlat: 'moved to another platform track', lgHeld: 'held at home signal (number = trains waiting)', trSt: { plan: 'as planned', route: 'rerouted', plat: 'platform changed' },
   setH: 'Dispatcher settings', dispH: 'Dispatcher', relH: 'Route release',
   look: { 0: 'One train at a time', 4: 'Look ahead 4 trains' },
@@ -640,6 +663,7 @@ const TX = {
  },
  de: {
   title: 'Weichenstellung', sub: 'Ein Spiel zur Resilienz von Bahnhöfen',
+  swipe: 'Stellpult seitlich wischen, um den ganzen Bahnhof zu sehen, oder das Handy drehen.',
   liveH: 'Resilienzkurve, live', liveThis: 'dieser Gleisplan', liveNote: 'Anteil der planmäßigen Zugbewegungen in den letzten 15 min', lgTrack: 'Gleis', lgSig: 'Signal: rot Halt, grün Fahrt', lgRes: 'Fahrstraße eingestellt', lgOcc: 'vom Zug belegt', lgJoint: 'Grenze Gleisfreimeldeabschnitt', lgFail: 'gestört', lgUp: 'dein Umbau', lgDel: '+n = Minuten Verspätung', lgPlan: 'Zug nach Plan', lgRoute: 'anderer Fahrweg, gleiches Gleis', lgPlat: 'auf anderes Gleis verlegt', lgHeld: 'hält am Einfahrsignal (Zahl = wartende Züge)', trSt: { plan: 'nach Plan', route: 'umgeleitet', plat: 'Gleiswechsel' },
   setH: 'Einstellungen Disposition', dispH: 'Disponent', relH: 'Fahrstraßenauflösung',
   look: { 0: 'Ein Zug nach dem anderen', 4: '4 Züge vorausschauen' },
@@ -921,7 +945,14 @@ const UPEDGE = new Set(SIM.UPGRADES.flatMap(u => u.edges.flatMap(([a, b]) => [a 
 // replay controls
 let playing = false, speed = 4, lastTs = 0;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-function setView(v) { if (!('cmp' in v)) v.cmp = null; Object.assign(view, v); view.cy = view.res ? curveOf(view.res) : null; view.co = view.cmp ? curveOf(view.cmp) : null; const sl = $('tsl'); sl.min = view.t0; sl.max = view.t1; sl.value = view.t; drawPanel(); }
+function setView(v) { if (!('cmp' in v)) v.cmp = null; Object.assign(view, v); view.cy = view.res ? curveOf(view.res) : null; view.co = view.cmp ? curveOf(view.cmp) : null; const sl = $('tsl'); sl.min = view.t0; sl.max = view.t1; sl.value = view.t; drawPanel(); focusPanel(); }
+// Phones: the panel scrolls sideways, so bring the failed switches (or the platforms) into view
+function focusPanel() {
+ const box = $('panelBox'); if (box.scrollWidth <= box.clientWidth + 2) return;
+ const xs = (view.disr || []).flatMap(d => d.nodes).map(n => view.L.nodes[n] && view.L.nodes[n].k !== 'plat' ? view.L.nodes[n].x : 500);
+ const x = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 500;
+ box.scrollLeft = x / 1000 * box.scrollWidth - box.clientWidth / 2;
+}
 function loop(ts) {
  if (playing) {
   const dt = lastTs ? (ts - lastTs) / 1000 : 0;
@@ -1059,6 +1090,7 @@ function render() {
  $('lEN').setAttribute('aria-pressed', S.lang === 'en'); $('lDE').setAttribute('aria-pressed', S.lang === 'de');
  $('steps').innerHTML = tx.steps.map((s, i) => `<button data-s="${i}" ${i === S.step ? 'aria-current="step"' : ''} ${i > S.unlocked ? 'disabled' : ''}>${s}</button>`).join('');
  $('steps').querySelectorAll('button').forEach(b => b.onclick = () => go(+b.dataset.s));
+ { const nav = $('steps'), cur = nav.querySelector('[aria-current=step]'); if (cur && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = cur.offsetLeft - nav.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2; }
  $('starTotal').textContent = '★ ' + totalStars() + '/' + MAXSTARS;
  $('foot').innerHTML = `<p style="margin:0 0 6px">${tx.foot} <a href="https://doi.org/10.1016/j.tra.2026.105085">doi.org/10.1016/j.tra.2026.105085</a></p><p style="margin:0">${tx.foot2}</p>`;
  renderSettings();
